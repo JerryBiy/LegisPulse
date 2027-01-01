@@ -1,8 +1,12 @@
-> **Phase 1**  See the [deployment and testing guide](docs/phase-1/Guide.md) for the existing Supabase project, Render settings and local checks. Never replay historical migrations against this project.
+# LegisPulse 2.0
 
-# LegisPulse
+Georgia legislation, office collaboration, cited research and an Atlanta municipal pilot share the same authenticated workspace. Use **Home** to choose a populated session. Use **Bills & resolutions** to refresh only that session. Check the displayed archive date before relying on a record.
 
-LegisPulse tracks Georgia legislative bills and provides AI-generated bill analysis. Built for Georgia legislative staff and advocates to monitor bill activity, track legislation of interest, share bills with teammates, and get instant AI summaries of bill changes.
+[Access and deployment](docs/phase-1/Guide.md) · [Home and calendar](docs/phase-2/Guide.md) · [Knowledge](docs/phase-3/Guide.md) · [Legivo](docs/phase-4/Guide.md) · [Workflows](docs/phase-5/Guide.md) · [Preferences](docs/phase-6/Guide.md) · [Atlanta](docs/phase-7/Guide.md) · [Offline evaluation](docs/phase-8/Guide.md)
+
+The pre-launch database already has the access controls and application schema. Never replay old numbered migrations on the existing project. Manual deployment stays with the owner.
+
+**Coverage.** The AI option needs server configuration. Evidence-only drafts work without that option. Email approvals preserve an unsent review copy. There is no outbound delivery in the pilot. Version comparisons use indexed official text only. Detailed version availability varies by bill. The shared city page labels directory-only sources.
 
 ## Current Capabilities
 
@@ -50,7 +54,7 @@ requires its explicit, separately verified ID pair.
 
 Session syncs use database RPC upserts that update only provider-owned fields;
 they do not delete the session or overwrite user summaries, analysis, tags, or
-PDF links. Current sessions are refreshed automatically. Historical sessions
+PDF links. Automatic refresh requires VITE_AUTO_SYNC=true. Historical sessions
 are stored once in the shared Supabase `legislative_bill_cache` and skipped
 until LegiScan's `dataset_hash` reports an archive correction. New accounts
 hydrate their user-owned bill rows from that database-local cache without a
@@ -242,97 +246,32 @@ explicit provider-session mapping is absent. It verifies the configured
 
 Get your Supabase URL and anon key from **Project Settings → API** in the [Supabase dashboard](https://supabase.com/dashboard).
 
-## Database Setup
+## Database setup
 
-### Step 1 — Run the migration
+For offline work use the synthetic runner in staging. For existing projects inspect the migration ledger and schema together before release. The hosted access-control rollout recorded the 040–045 sequence as a single transaction. It already includes the older session changes. Keep it intact.
 
-Apply every SQL file in `supabase/migrations` in numeric order. Existing
-deployments must apply `034_legiscan_session_isolation.sql` and
-`035_remove_legacy_session_zero.sql` together with
-the matching application release; older number-only upserts and RPC calls are
-intentionally incompatible with the session-safe schema. This creates:
+The four 2.0 additions are archive_loading, legivo_knowledge, workflow_memory and civic_pilot. The hosted test project has these additions. Research precedes workflows, which listen for version records. The Atlanta read-only function depends on the original session boundary. The application uses the existing Supabase SDK and the public client key with database-enforced access. Keep the service key strictly on the server.
 
-- `profiles` — one row per user; its obsolete legacy tracking array is cleared
-- `tracked_bill_ids` — session-scoped personal tracking with positive session IDs only
-- `bills` — full, session-scoped bill records synced from LegiScan
-- `teams`, `team_members`, `team_bills` — team collaboration tables
-- `email_lists`, `notifications`, `tweets` — supporting tables
-- Row Level Security policies so users only access their own data
-- Trigger to auto-create a profile row when a new user registers
-
-### Step 2 — Create RPC functions
-
-Run the following in your Supabase **SQL Editor** to create the security definer functions needed for team features:
-
-```sql
--- Breaks RLS recursion between teams ↔ team_members
-create or replace function public.my_team_ids()
-returns setof uuid language sql security definer stable as $$
-  select id from public.teams where created_by = auth.uid()
-  union
-  select team_id from public.team_members where user_id = auth.uid()
-$$;
-
--- Pending invite helpers
-drop function if exists public.get_my_pending_invites();
-create or replace function public.get_my_pending_invites()
-returns table(id uuid, team_id uuid, invite_email text, role text, status text, team_name text)
-language plpgsql security definer as $$
-begin
-  return query
-    select tm.id, tm.team_id, tm.email, tm.role, tm.status, t.name
-    from public.team_members tm
-    join public.teams t on t.id = tm.team_id
-    where lower(tm.email) = lower((select u.email from auth.users u where u.id = auth.uid()))
-      and tm.status = 'pending';
-end;
-$$;
-
-create or replace function public.accept_my_team_invites()
-returns void language plpgsql security definer as $$
-begin
-  update public.team_members
-  set user_id = auth.uid(), status = 'active'
-  where lower(email) = lower((select email from auth.users where id = auth.uid()))
-    and status = 'pending';
-end;
-$$;
-
-create or replace function public.decline_my_team_invite(invite_id uuid)
-returns void language plpgsql security definer as $$
-begin
-  delete from public.team_members
-  where id = invite_id
-    and lower(email) = lower((select email from auth.users where id = auth.uid()))
-    and status = 'pending';
-end;
-$$;
-
-create or replace function public.remove_team_member(member_id uuid)
-returns void language plpgsql security definer as $$
-begin
-  delete from public.team_members
-  where id = member_id
-    and team_id in (select id from public.teams where created_by = auth.uid());
-end;
-$$;
-
-create or replace function public.leave_my_team(p_team_id uuid)
-returns void language plpgsql security definer as $$
-begin
-  delete from public.team_members
-  where team_id = p_team_id
-    and user_id = auth.uid()
-    and role = 'member';
-end;
-$$;
-```
+For rollback restore the previous Node artifact, pause affected automation rules, and retain the database for recovery. The schema additions are compatible with the Phase 1 application. VITE_PULSE_2=false hides the new shell and new pages at build time. VITE_MUNICIPAL_ENABLED=false disables the city pilot when set at build and runtime. The switches do not replace RLS or stop database jobs.
 
 ## Local Development
 
 ```bash
-npm install
+npm ci
+npm ci --prefix staging
 npm run dev
+```
+
+The development server proxies provider, city and Legivo calls to the Node process on port 4001. For the offline browser suites build with VITE_SUPABASE_URL=http://127.0.0.1:59997 and VITE_SUPABASE_ANON_KEY=synthetic-client-only. Use an installed Playwright and a Chromium executable. Never supply real keys to the synthetic preview.
+
+```bash
+npm test
+npm run lint
+npm run typecheck
+npm run build
+node staging/serverSmoke.mjs
+node staging/browser.cjs
+node staging/product.cjs
 ```
 
 Other scripts:

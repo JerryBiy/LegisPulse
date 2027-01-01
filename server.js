@@ -1,5 +1,8 @@
+import {serveAtlanta} from "./server/atlanta.js";
 import { createServer } from "node:http";
 import { buildProviderHandler } from "./server/providers.js";
+import { buildLegivoHandler } from "./server/legivo.js";
+const legivo = buildLegivoHandler();
 const provider = buildProviderHandler();
 import { readFileSync, existsSync, statSync } from "node:fs";
 import { join, extname, resolve, sep } from "node:path";
@@ -95,6 +98,8 @@ const server = createServer((req, res) => {
     res.writeHead(400).end();
     return;
   }
+  if (pathname === "/api/civic/atlanta") return serveAtlanta(req,res);
+  if (pathname === "/api/legivo") return legivo(req,res);
   if (pathname.startsWith("/api/providers/") || pathname==="/api/openstates-graphql") {
     return provider(req,res,pathname.split("/").at(-1));
   }

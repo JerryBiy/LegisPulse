@@ -1,0 +1,313 @@
+{
+  "agendas": {
+    "source": "https://citycouncil.atlantaga.gov/standing-committees/meeting-agendas/agenda",
+    "records": [
+      {
+        "kind": "agenda",
+        "title": "Zoning Committee",
+        "date": "2026-12-14",
+        "ref": "Meeting 4280",
+        "url": "https://atlantacityga.iqm2.com/Citizens/Detail_Meeting.aspx?ID=4280"
+      },
+      {
+        "kind": "agenda",
+        "title": "Public Safety & Legal Administration Committee",
+        "date": "2026-12-14",
+        "ref": "Meeting 4351",
+        "url": "https://atlantacityga.iqm2.com/Citizens/Detail_Meeting.aspx?ID=4351"
+      },
+      {
+        "kind": "agenda",
+        "title": "Community Development/Human Services",
+        "date": "2026-12-15",
+        "ref": "Meeting 4341",
+        "url": "https://atlantacityga.iqm2.com/Citizens/Detail_Meeting.aspx?ID=4341"
+      },
+      {
+        "kind": "agenda",
+        "title": "Transportation Committee",
+        "date": "2026-12-16",
+        "ref": "Meeting 4434",
+        "url": "https://atlantacityga.iqm2.com/Citizens/Detail_Meeting.aspx?ID=4434"
+      },
+      {
+        "kind": "agenda",
+        "title": "Finance/Executive Committee Meeting",
+        "date": "2026-12-16",
+        "ref": "Meeting 4302",
+        "url": "https://atlantacityga.iqm2.com/Citizens/Detail_Meeting.aspx?ID=4302"
+      },
+      {
+        "kind": "agenda",
+        "title": "Committee on Council",
+        "date": "2026-12-07",
+        "ref": "Meeting 4407",
+        "url": "https://atlantacityga.iqm2.com/Citizens/Detail_Meeting.aspx?ID=4407"
+      },
+      {
+        "kind": "agenda",
+        "title": "Full Council Meeting",
+        "date": "2026-12-07",
+        "ref": "Meeting 4422",
+        "url": "https://atlantacityga.iqm2.com/Citizens/Detail_Meeting.aspx?ID=4422"
+      }
+    ],
+    "checksum": "897d082f88180daa35a9c6e78de1b82bc94d61a47c8b7c77b37de0de19b5e4ce",
+    "checked": "2027-01-01T07:03:38.141Z",
+    "available": true
+  },
+  "budget": {
+    "source": "https://www.atlantaga.gov/government/departments/finance/office-of-budget-and-fiscal-policy",
+    "records": [
+      {
+        "kind": "budget",
+        "title": "FY 2027 proposed budget",
+        "ref": "FY2027",
+        "url": "https://www.atlantaga.gov/home/showpublisheddocument/68452/639140957604770000"
+      },
+      {
+        "kind": "budget",
+        "title": "FY 2027 adopted budget",
+        "ref": "FY2027",
+        "url": "https://www.atlantaga.gov/home/showpublisheddocument/70646/639277467388170000"
+      },
+      {
+        "kind": "budget",
+        "title": "FY 2026 proposed budget",
+        "ref": "FY2026",
+        "url": "https://www.atlantaga.gov/home/showpublisheddocument/65298/638814704653900000"
+      },
+      {
+        "kind": "budget",
+        "title": "FY 2026 adopted budget",
+        "ref": "FY2026",
+        "url": "https://www.atlantaga.gov/home/showpublisheddocument/66421/638942168398600000"
+      },
+      {
+        "kind": "budget",
+        "title": "FY 2025 proposed budget",
+        "ref": "FY2025",
+        "url": "https://www.atlantaga.gov/home/showpublisheddocument/62151/638496626360470000"
+      },
+      {
+        "kind": "budget",
+        "title": "FY 2025 adopted budget",
+        "ref": "FY2025",
+        "url": "https://www.atlantaga.gov/home/showpublisheddocument/63152/638609829473430000"
+      }
+    ],
+    "checksum": "536a9559b75bdcd3c55a1d3caac19466096b49d7a82435a5f884f5eb27235796",
+    "checked": "2027-01-01T07:03:38.163Z",
+    "available": true
+  },
+  "releases": {
+    "source": "https://citycouncil.atlantaga.gov/council-divisions/council-communications/press-releases",
+    "records": [
+      {
+        "kind": "notice",
+        "date": "2026-12-22",
+        "title": "Atlanta City Council Congratulates Interim Chief Hampton, Asst. Chief Spann on Atlanta Police Department Leadership Appointments",
+        "ref": "Release 4816",
+        "url": "https://citycouncil.atlantaga.gov/Home/Components/News/News/4816/175"
+      },
+      {
+        "kind": "notice",
+        "date": "2026-12-18",
+        "title": "Top-Tier Azalea Fresh Market Opens on Campbellton Road",
+        "ref": "Release 4814",
+        "url": "https://citycouncil.atlantaga.gov/Home/Components/News/News/4814/175"
+      },
+      {
+        "kind": "notice",
+        "date": "2026-12-17",
+        "title": "Dozier: MARTA Reach Extension to Berean Village “testament to power of community advocacy”",
+        "ref": "Release 4812",
+        "url": "https://citycouncil.atlantaga.gov/Home/Components/News/News/4812/175"
+      },
+      {
+        "kind": "notice",
+        "date": "2026-12-16",
+        "title": "Atlanta City Councilmember Byron Amos Praises District 3’s KIPP Atlanta Football Team Championship Journey",
+        "ref": "Release 4808",
+        "url": "https://citycouncil.atlantaga.gov/Home/Components/News/News/4808/175"
+      },
+      {
+        "kind": "notice",
+        "date": "2026-12-10",
+        "title": "“Atlanta is the Spot for Essence Fest to Put Down Roots.” City Council President, Members Celebrate Major Cultural Event Announcement",
+        "ref": "Release 4806",
+        "url": "https://citycouncil.atlantaga.gov/Home/Components/News/News/4806/175"
+      },
+      {
+        "kind": "notice",
+        "date": "2026-12-07",
+        "title": "Atlanta City Council Will Watch the Watchers, New Law Increases Oversight of Cameras, Other Surveillance Technology",
+        "ref": "Release 4804",
+        "url": "https://citycouncil.atlantaga.gov/Home/Components/News/News/4804/175"
+      },
+      {
+        "kind": "notice",
+        "date": "2026-12-07",
+        "title": "Atlanta Councilmember Martin Statement on Ordinance 26-O-1670",
+        "ref": "Release 4802",
+        "url": "https://citycouncil.atlantaga.gov/Home/Components/News/News/4802/175"
+      },
+      {
+        "kind": "notice",
+        "date": "2026-12-07",
+        "title": "Councilmember Matt Westmoreland Advances Investment in Intown Cares to Expand Support for Atlantans Experiencing Homelessness",
+        "ref": "Release 4800",
+        "url": "https://citycouncil.atlantaga.gov/Home/Components/News/News/4800/175"
+      },
+      {
+        "kind": "notice",
+        "date": "2026-12-07",
+        "title": "Atlanta City Councilmember Jason Dozier Appointed Vice Chair of National League of Cities Transportation and Infrastructure Services Committee",
+        "ref": "Release 4798",
+        "url": "https://citycouncil.atlantaga.gov/Home/Components/News/News/4798/175"
+      },
+      {
+        "kind": "notice",
+        "date": "2026-12-04",
+        "title": "On the Agenda: Council Looks to Put Guardrails on Surveillance Technology, Promote Transparency, Accountability, Protect Rights",
+        "ref": "Release 4796",
+        "url": "https://citycouncil.atlantaga.gov/Home/Components/News/News/4796/175"
+      },
+      {
+        "kind": "notice",
+        "date": "2026-12-04",
+        "title": "City Council President Overstreet and Councilmember Boone Congratulate APD Chief Schierbaum on His Retirement",
+        "ref": "Release 4794",
+        "url": "https://citycouncil.atlantaga.gov/Home/Components/News/News/4794/175"
+      },
+      {
+        "kind": "notice",
+        "date": "2026-12-01",
+        "title": "Atlanta City Councilmember Byron Amos Cheering for District 3’s Douglass, KIPP Atlanta Football Teams",
+        "ref": "Release 4792",
+        "url": "https://citycouncil.atlantaga.gov/Home/Components/News/News/4792/175"
+      },
+      {
+        "kind": "notice",
+        "date": "2026-11-24",
+        "title": "Atlanta City Councilmember Byron Amos Elected 1st Vice President National Black Caucus of Local Elected Officials, Elevates Legislation to National Discussion",
+        "ref": "Release 4786",
+        "url": "https://citycouncil.atlantaga.gov/Home/Components/News/News/4786/175"
+      },
+      {
+        "kind": "notice",
+        "date": "2026-11-20",
+        "title": "City Council President Overstreet, Councilmembers Amos and Bond Join Secretary-elect Penny Brown Reynolds’ Transition Team",
+        "ref": "Release 4782",
+        "url": "https://citycouncil.atlantaga.gov/Home/Components/News/News/4782/175"
+      },
+      {
+        "kind": "notice",
+        "date": "2026-11-18",
+        "title": "City Councilmembers Boone and Martin Named to Governor-elect Bottoms’ Transition Team",
+        "ref": "Release 4778",
+        "url": "https://citycouncil.atlantaga.gov/Home/Components/News/News/4778/175"
+      },
+      {
+        "kind": "notice",
+        "date": "2026-11-17",
+        "title": "City Councilmembers Celebrate the Life and Legacy of Writer and Community Leader Emarie Joi Thompson",
+        "ref": "Release 4776",
+        "url": "https://citycouncil.atlantaga.gov/Home/Components/News/News/4776/175"
+      },
+      {
+        "kind": "notice",
+        "date": "2026-11-16",
+        "title": "ACC OKs $438.9M Package for Hartsfield-Jackson, Authorizes Additional $50M for Housing Financing, Officially Requests Vets Office",
+        "ref": "Release 4772",
+        "url": "https://citycouncil.atlantaga.gov/Home/Components/News/News/4772/175"
+      },
+      {
+        "kind": "notice",
+        "date": "2026-11-16",
+        "title": "Atlanta City Council Unanimously Adopts Legislation Urging the Establishment of a City Office of Veterans and Military Affairs",
+        "ref": "Release 4770",
+        "url": "https://citycouncil.atlantaga.gov/Home/Components/News/News/4770/175"
+      },
+      {
+        "kind": "notice",
+        "date": "2026-11-13",
+        "title": "On the Agenda: Atlanta City Council Considers $517M Package for Airport Improvements; Veterans Office; Bridge Repair, Evaluations",
+        "ref": "Release 4766",
+        "url": "https://citycouncil.atlantaga.gov/Home/Components/News/News/4766/175"
+      },
+      {
+        "kind": "notice",
+        "date": "2026-11-11",
+        "title": "Atlanta City Councilmember Michael Julian Bond Remembers Trailblazer, Teacher, and Collier Heights Civic Leadership Anchor Phyllis Foreman Lawhorn",
+        "ref": "Release 4764",
+        "url": "https://citycouncil.atlantaga.gov/Home/Components/News/News/4764/175"
+      }
+    ],
+    "checksum": "29e7232b1fe9973efa5b97868ce0a23a89ccd11d7035240889fd52099b7201cc",
+    "checked": "2027-01-01T07:03:37.926Z",
+    "available": true
+  },
+  "proposal": {
+    "source": "https://citycouncil.atlantaga.gov/Home/Components/News/News/4562/175",
+    "records": [
+      {
+        "kind": "ordinance",
+        "date": "2026-06-12",
+        "ref": "26-O-1236",
+        "url": "https://citycouncil.atlantaga.gov/Home/Components/News/News/4562/175",
+        "title": "FY 2027 budget listed for June 15 consideration",
+        "note": "The city reported about $994.6 million in its general fund. The fiscal year began July 1, 2026."
+      }
+    ],
+    "checksum": "a74e8014f8ba6933d100e74b9c7bccd006dbf464316666e686b10ad7239e9eb8",
+    "checked": "2027-01-01T07:03:38.268Z",
+    "available": true
+  },
+  "action": {
+    "source": "https://citycouncil.atlantaga.gov/Home/Components/News/News/4564/",
+    "records": [
+      {
+        "kind": "ordinance",
+        "date": "2026-06-15",
+        "ref": "26-O-1236",
+        "url": "https://citycouncil.atlantaga.gov/Home/Components/News/News/4564/",
+        "title": "Council approved the FY 2027 budget",
+        "note": "The city reported about $994.6 million in its general fund. The fiscal year began July 1, 2026."
+      }
+    ],
+    "checksum": "44923d2ab6959231756a264010b860ce923844f71102fdcbffe0bc4deba81ce7",
+    "checked": "2027-01-01T07:03:37.958Z",
+    "available": true
+  },
+  "dataCenters": {
+    "source": "https://citycouncil.atlantaga.gov/Home/Components/News/News/4634/175",
+    "records": [
+      {
+        "kind": "resolution",
+        "date": "2026-08-14",
+        "ref": "26-R-3853",
+        "url": "https://citycouncil.atlantaga.gov/Home/Components/News/News/4634/175",
+        "title": "Data center task force proposed for the August 17 agenda",
+        "note": "The proposal called for public meetings and recommendations on regulation. Final disposition has not been verified."
+      }
+    ],
+    "checksum": "13cfde8715f26fa802c26d93b5964ee3e5a54c365e6c229a9d2d7d4d3f58e0eb",
+    "checked": "2027-01-01T07:03:38.119Z",
+    "available": true
+  },
+  "minutes": {
+    "source": "https://citycouncil.atlantaga.gov/legislation/city-council-meeting-minutes",
+    "records": [
+      {
+        "kind": "directory",
+        "title": "Full Council and committee minutes",
+        "ref": "Meeting portal only",
+        "url": "https://citycouncil.atlantaga.gov/legislation/city-council-meeting-minutes"
+      }
+    ],
+    "checksum": "0e560b1ccc0e9b566d4c5aea11498f5db3c3669b7107b7118ef20ecdfd0b533f",
+    "checked": "2027-01-01T07:03:38.173Z",
+    "available": true
+  }
+}

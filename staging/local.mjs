@@ -18,6 +18,13 @@ async function query(db,n,url,body,method,team) {
  const run=(sql,...values)=>request(db,user(n),sql,values,team)
  const rpc=async(sql,...args)=>(await run('select '+sql+' as result',...args))[0].result
  if (url.pathname.startsWith('/auth/'))return profile(n)
+ if (name==='email_lists')return (await import('./workflowsPreview.mjs')).emailPreview({body,url,method,run})
+ if (name==='workflow_center') return rpc('workflow_center($1,$2)', body.p_action, JSON.stringify(body.p_body||{}))
+ if (/^(pulse_research|research_|pulse_version_changes)/.test(name)) {
+   const {knowledgePreview}=await import('./knowledgePreview.mjs')
+   return knowledgePreview({name,body,url,method,run,rpc})
+ }
+ if (name==='atlanta_state_items') return run('select * from atlanta_state_items($1)',body.p_session)
  if (name==='pulse_context') return rpc('pulse_context()')
  if (name==='set_pulse_context') return rpc('set_pulse_context($1,$2,$3,$4)',body.p_team,body.p_state,body.p_session,body.p_profile)
  if (name==='get_team_chat_messages')return run('select * from get_team_chat_messages($1)',body.p_team_id)
@@ -45,24 +52,34 @@ async function query(db,n,url,body,method,team) {
  if (name==='profiles')return [profile(n)]
  let rows=[]
  if (name==='team_members') rows=await run('select m.*,to_jsonb(t) as teams from team_members m join teams t on t.id=m.team_id')
+ else if(name==='bills') rows=await run('select * from bills order by id')
  else if (list.includes(name))rows=await run('select * from public.'+name+' limit 100')
  for(const k of ['id','user_id','status','team_id','state','session_id','bill_number','visibility','author_id','created_by','role']){
    if(url.searchParams.get(k)?.startsWith('eq.')) rows=rows.filter(r=>String(r[k])===pick(url.searchParams,k))
+ }
+ if(name==='bills'){
+   const offset=Number(url.searchParams.get('offset')||0)
+   const limit=Number(url.searchParams.get('limit')||1000)
+   const page=rows.slice(offset,offset+limit)
+   return Object.assign(page,{total:rows.length})
  }
  return rows
 }
 export async function preview(){
  const db=await baseline()
  await seed(db)
- await migrate(db)
+ await migrate(db,'all')
+ const {seedKnowledge}=await import('./knowledgePreview.mjs')
+ await seedKnowledge(db)
  const server=createServer(async(req,res)=>{
   const url=new URL(req.url,origin)
   const json=(v,status=200)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(v))}
   if (req.headers.host!=='127.0.0.1:59997'||url.origin!==origin||(req.headers.origin&&req.headers.origin!==origin))return json({},403)
   res.setHeader('Cache-Control','no-store')
-  res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-ancestors 'none'; form-action 'self'; object-src 'none'")
+  res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; connect-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-ancestors 'none'; form-action 'self'; object-src 'none'")
   try{
    const path=url.pathname
+   if(path==='/api/civic/atlanta')return json(JSON.parse(await readFile(new URL('../src/data/atlanta.json',import.meta.url),'utf8')))
    if(path.startsWith('/api/'))return json({error:'Offline preview'},503)
    if(path.startsWith('/rest/')||path.startsWith('/auth/')){
     const n=Number(req.headers.authorization?.match(/^Bearer synthetic-([1-5])$/)?.[1])
@@ -70,6 +87,7 @@ export async function preview(){
     let raw=''
     for await(const b of req){raw+=b;if(raw.length>16384)return json({},413)}
     const data=await query(db,n,url,raw?JSON.parse(raw):{},req.method,req.headers['x-legispulse-team'])
+    if(data?.total!==undefined&&Array.isArray(data))res.setHeader('content-range','*/'+data.total)
     return json(req.headers.accept?.includes('vnd.pgrst.object') && Array.isArray(data)?data[0]||null:data)
    }
    if(path.startsWith('/storage/')||path.startsWith('/realtime/'))return json({},404)

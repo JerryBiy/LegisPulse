@@ -6,6 +6,7 @@ export default defineConfig({
   // Older Render environments may still define VITE_* provider secrets.
   // Expose only the public settings used by this app, including in dev mode.
   envPrefix: [
+    "VITE_PULSE_2", "VITE_MUNICIPAL_ENABLED", "VITE_PULSE_RANKING", "VITE_PULSE_RANKING_APPROVAL",
     "VITE_SUPABASE_URL", "VITE_SUPABASE_ANON_KEY", "VITE_AUTO_SYNC",
     "VITE_LEGISCAN_ENABLED", "VITE_OPENSTATES_ENABLED",
     "VITE_LEGIS_GA_LEGISCAN_SESSION_ID", "VITE_LEGIS_GA_SESSION_ID",
@@ -21,7 +22,7 @@ export default defineConfig({
   server: {
     host: "127.0.0.1",
     port: process.env.PORT || 4000,
-    proxy: { "/api/providers": "http://127.0.0.1:4001" },
+    proxy: { "/api/civic": "http://127.0.0.1:4001", "/api/providers": "http://127.0.0.1:4001", "/api/legivo": "http://127.0.0.1:4001" },
   },
   resolve: {
     alias: {
