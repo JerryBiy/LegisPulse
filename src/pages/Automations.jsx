@@ -97,6 +97,32 @@ function Recipe({ kind, rule, save }) {
   </section>
 }
 
+function Outcomes({ data }) {
+  const ratio = (count, total) => total ? Math.round(count / total * 100) + "% (" + count + "/" + total + ")" : "No sample"
+  const tasks = data.tasks.filter(t => t.state !== "cancelled")
+  const drafts = data.reviews.filter(d => d.rule_id)
+  const decisions = data.feedback.filter(f => ["enabled","rejected"].includes(f.verdict))
+  const ratings = data.feedback.filter(f => ["helpful","corrected"].includes(f.verdict))
+  const checks = data.runs.map(run => Number(run.elapsed_ms)).sort((a,b) => a-b)
+  const measures = [
+    ["Office and personal tasks completed", ratio(tasks.filter(t => t.state === "done").length, tasks.length)],
+    ["Rule drafts with a source reference", ratio(drafts.filter(d => d.source_id && d.evidence?.observed).length, drafts.length)],
+    ["Suggestions accepted", ratio(decisions.filter(d => d.verdict === "enabled").length, decisions.length)],
+    ["Corrections among helpful or corrected ratings", ratio(ratings.filter(d => d.verdict === "corrected").length, ratings.length)],
+    ["Check duration at the 95th percentile", checks.length ? checks[Math.ceil(checks.length * .95) - 1] + " ms" : "No sample"]
+  ]
+  return <details className={panel}>
+    <summary className="cursor-pointer font-semibold text-slate-900">Workspace outcomes</summary>
+    <p className="my-3">Based on visible tasks excluding cancellations, up to 150 recent reviews, 50 feedback signals and 40 checks.
+      Source references show traceability. Verify each draft against the original. These rules use no paid model calls.</p>
+    <dl className="divide-y divide-slate-100">
+      {measures.map(([title,value]) => <div className="flex justify-between gap-3 py-2" key={title}>
+        <dt>{title}</dt><dd className="shrink-0 font-medium tabular-nums text-slate-900">{value}</dd>
+      </div>)}
+    </dl>
+  </details>
+}
+
 export default function Automations() {
   return <WorkflowPage title="Automations" description="Each rule creates private drafts for your review. Enable only the checks you need. No emails are sent.">
     {({ data, save }) => <>
@@ -111,6 +137,7 @@ export default function Automations() {
           return <Recipe key={kind + (rule?.version || 0)} kind={kind} rule={rule} save={save} />
         })}
       </div>
+      <Outcomes data={data} />
       <section className={panel}>
         <h2 className="text-base font-semibold text-slate-900">Recent checks</h2>
         {!data.runs.length ? <p className="mt-2">Results will appear after your first check.</p> :

@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { baseline, seed, migrate, request } from './database.mjs'
+import { emailPreview } from './workflowsPreview.mjs'
 
 const person = n=>'10000000-0000-4000-8000-00000000000'+n
 const A='20000000-0000-4000-8000-000000000001'
@@ -145,7 +146,13 @@ test('Workflow and memory integration using synthetic users',async t=>{
  await t.test('Exact recipients and content required. Replay cannot duplicate an approval and there is no send action',async()=>{
   const recipients=['person@example.invalid'], title='House report', body='First draft'
   const make={list_id:'g',title,body,recipients}
-  await admin("insert into email_lists(id,user_id,name,recipients) values('g',$1,'Fixture group',$2)",person(1),JSON.stringify(recipients))
+  const url=new URL('https://example.invalid/email_lists?id=eq.g&user_id=eq.'+person(1))
+  const group={id:'g',user_id:person(1),name:'Fixture group',recipients,extra:{is_active:true,bill_filters:{'GA:9001':['SB10']}}}
+  const lists=(n,method,body=group)=>emailPreview({method,body,url,run:(q,...args)=>run(n,q,args,A)})
+  await assert.rejects(lists(2,'POST'))
+  assert.equal((await lists(1,'POST'))[0].id,'g')
+  assert.deepEqual((await lists(1,'GET'))[0].extra,group.extra)
+  assert.deepEqual(await lists(2,'GET'),[])
   await assert.rejects(api(2,A,'email',make))
   await assert.rejects(act('email',{...make,recipients:['bad@example.invalid']}))
   const draft=await act('email',make);assert.equal((await act('email',make)).id,draft.id)
@@ -165,10 +172,12 @@ test('Workflow and memory integration using synthetic users',async t=>{
   await assert.rejects(admin('select pulse.workflow_mock_delivery($1,1)',draft.id))
   await assert.rejects(admin('select pulse.workflow_mock_delivery($1,2,true)',draft.id))
   assert.deepEqual(await mock(),await mock())
-  await admin("update email_lists set recipients='[]'")
+  await lists(1,'PATCH',{...group,recipients:[]})
   await assert.rejects(review(mail))
   await assert.rejects(mock())
   assert.equal((await act()).reviews.some(v=>v.kind==='email'),false)
+  await lists(1,'DELETE')
+  assert.deepEqual(await lists(1,'GET'),[])
  })
  await t.test('Preferences are explicit, scoped, versioned, erasable and disabled on demand',async()=>{
   const mem={kind:'priority',value:'Education',scope:'organization'}
@@ -246,5 +255,21 @@ test('Workflow and memory integration using synthetic users',async t=>{
   assert.ok(await scalar('select exists(select from pulse.wf_memory)'))
   await admin('select pulse.workflow_expire()')
   assert.equal(await scalar('select count(*)::int from pulse.wf_memory'),0)
+ })
+ await t.test('Platform metrics require five distinct participants. Revoking consent removes the aggregate',async()=>{
+  const metric=()=>admin('select * from pulse.workflow_metrics()')
+  for(let n=1;n<=5;n++){
+    await select(n,null)
+    await api(n,null,'settings',{enabled:true,metrics:true})
+    await api(n,null,'feedback',{kind:'brief',record:'private-'+n,comment:'Confidential',verdict:'corrected'})
+    if(n<5)assert.deepEqual(await metric(),[])
+  }
+  const report=await metric()
+  assert.equal(report.length,1)
+  assert.equal(report[0].signal,'corrected')
+  assert.equal(Number(report[0].samples),5)
+  assert.deepEqual(Object.keys(report[0]).sort(),['period','samples','signal'])
+  await api(5,null,'settings',{enabled:true,metrics:false})
+  assert.deepEqual(await metric(),[])
  })
 })
