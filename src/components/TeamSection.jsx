@@ -1,4 +1,5 @@
 import VersionReview from "@/components/bills/VersionReview"
+import {billSourceLink} from "@/services/legiscan";
 import { useWorkspace } from "@/lib/WorkspaceContext";
 import React, { useState, useCallback, useMemo, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -1128,9 +1129,10 @@ export default function TeamSection({ team, onLeave, defaultOpen = true }) {
                                               </Select>
                                             </TableCell>
                                             <TableCell>
-                                              {bill.url ? (
+                                              {billSourceLink(bill) ? (
                                                 <a
-                                                  href={bill.url}
+                                                  href={billSourceLink(bill)}
+                                                  aria-label={"Open source for " + bill.bill_number}
                                                   target="_blank"
                                                   rel="noopener noreferrer"
                                                   className="text-blue-600 hover:text-blue-800"

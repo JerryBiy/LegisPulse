@@ -7,9 +7,8 @@ import {createClient} from "@supabase/supabase-js";
 import {parse} from "parse5";
 import {extractLCNumber} from "../src/services/legiscanMapping.js";
 import {normalizeBill,safeSource} from "../src/lib/legivoEvidence.js";
-import {providerSettings} from "./providers.js";
 
-const numeric=value=>Number.isSafeInteger(Number(value))&&Number(value)>0;
+const numeric=value=>/^[1-9]\d*$/.test(String(value))&&Number.isSafeInteger(Number(value));
 const invalid=()=>{throw Error("Invalid source")};
 const maxLength=400000;
 export const contentDigest=content=>createHash("sha256").update(content.normalize("NFC").replace(/\s+/gu," ").trim()).digest("hex");
@@ -84,19 +83,24 @@ async function extract(text){
 // Fiscal documents require a separately approved fiscal-note source adapter.
 // Only the bill text connector below runs by default.
 export async function snapshot({identity,meta,text,kind="text"}){
-  const external_id=String(meta.doc_id||meta.text_id||meta.id||"");
+  const document=String(meta.doc_id||meta.text_id||meta.id||"");
   const linked=text.doc_id||text.text_id||text.id;
-  if(!numeric(external_id)||String(linked)!==external_id||!["text","fiscal"].includes(kind)||
+  if(!numeric(document)||String(linked)!==document||!["text","fiscal"].includes(kind)||
     identity.state!=="GA"||!numeric(identity.session_id)||!numeric(identity.legiscan_id)||
     !identity.bill_number||normalizeBill(identity.bill_number)!==identity.bill_number||
     (text.bill_id!=null&&String(text.bill_id)!==String(identity.legiscan_id))||
     (text.state&&text.state!==identity.state)||(text.session_id&&Number(text.session_id)!==Number(identity.session_id)))invalid();
+  const external_id=externalId(identity,document);
+  if(identity.ga_session_id&&(Number(text.ga_session_id)!==Number(identity.ga_session_id)||
+     Number(text.ga_legislation_id)!==Number(identity.ga_legislation_id)))invalid();
   const url=[text.state_link,meta.state_link,text.url,meta.url].map(safeSource).find(Boolean);
   if(!url)invalid();
   const extracted=await extract({...text,mime:text.mime||meta.mime});
   const {content}=extracted;
   if(!content.trim()||content.includes("\0")||content.length>maxLength)invalid();
   const raw=content.slice(0,1500).match(/\bLC\s+\d{2,3}\s+\d{3,5}[a-z]*(?:[ \t]*\/[ \t]*[a-z]+\b|[ \t]+(?:RCS|SCS|HS|S|ERS|ER|SUB|AP|SB|CS|HL|HR|EC|AM|ENR|RH|RS|PH|PS)\b)?\b/i)?.[0]||null;
+  const observedLC=extractLCNumber(raw);
+  if(meta.lc&&observedLC&&observedLC.split("/")[0]!==meta.lc.split("/")[0])invalid();
   const date=meta.date||text.date||"";
   const issued=/^\d{4}-\d\d-\d\d$/.test(date)&&Number.isFinite(Date.parse(date))
     &&new Date(date).toISOString().slice(0,10)===date?date:null;
@@ -106,37 +110,32 @@ export async function snapshot({identity,meta,text,kind="text"}){
     state:"GA",session_id:identity.session_id,bill_number:identity.bill_number,
     external_id,document_kind:kind,title,source_url:url,issued,
     chamber:["house","senate","joint"].includes(chamber)?chamber:null,
-    lc:extractLCNumber(raw),raw_lc:raw,checksum:contentDigest(content),...extracted
+    lc:observedLC||meta.lc||null,raw_lc:raw||meta.lc||null,checksum:contentDigest(content),...extracted
   };
 }
 
-async function legiscan({env,send,sleep,operation,id}) {
-  if(!numeric(id))invalid();
-  const url=new URL("https://api.legiscan.com/");
-  url.searchParams.set("op",operation);
-  url.searchParams.set("key",env.LEGISCAN_API_KEY);
-  url.searchParams.set("id",String(id));
+function externalId(record,id){
+  if(!record.ga_session_id&&!record.ga_legislation_id)return String(id);
+  if(!numeric(record.ga_session_id)||!numeric(record.ga_legislation_id)||!numeric(id))invalid();
+  return "GA-"+record.ga_session_id+"-"+record.ga_legislation_id+"-"+id;
+}
+
+async function retry(read,sleep) {
   for(let attempt=0;attempt<3;attempt++){
     await sleep(attempt?1000*2**attempt:350);
-    let response;
-    try{response=await send(url,{signal:AbortSignal.timeout(25000),redirect:"error"})}
-    catch{continue}
-    if(!response.ok){
-      if(response.status===429){
-        const wait=Number(response.headers.get("retry-after"));
-        if(wait>30)break;
-        if(wait>0)await sleep(wait*1000);
-        continue;
-      }
-      if(response.status>=500)continue;
-      break;
+    try{return await read()}
+    catch(error){
+      if(error.status&&error.status<500&&error.status!==429)throw error;
     }
-    if(Number(response.headers.get("content-length"))>19000000)invalid();
-    const data=await response.json();
-    if(data?.status==="OK")return data;
-    break;
   }
-  throw Error("LegiScan unavailable");
+  throw Error("Georgia source unavailable");
+}
+async function georgiaSource(env,sessionId){
+  const [{loadGeorgiaArchive},{createGeorgiaDetails},{legisGaFetch},{createCommons}]=await Promise.all([
+    import("./archive.js"),import("./georgiaDetail.js"),import("./lcRecheck.js"),import("./georgiaCommons.js")
+  ]);
+  return {archive:await loadGeorgiaArchive({env,sessionId}),
+    details:createGeorgiaDetails({official:legisGaFetch,commons:createCommons()})};
 }
 export function database(env){
   const client=createClient(env.SUPABASE_URL,env.SUPABASE_SERVICE_ROLE_KEY,{
@@ -158,14 +157,16 @@ export function database(env){
   };
 }
 
-export async function ingestVersions({bills,env=providerSettings(process.env),store,send=fetch,sleep=pause}){
-  const session_id=Number(env.LEGISCAN_SESSION_ID);
-  if(env.PULSE_ARCHIVE_ENABLED!=="true"||env.PULSE_OFFLINE==="true"||!env.LEGISCAN_API_KEY||!numeric(session_id))
+export async function ingestVersions({bills,env=process.env,store,source=georgiaSource,sleep=pause}){
+  const session_id=Number(env.PULSE_SESSION_ID??env.LEGISCAN_SESSION_ID);
+  if(env.PULSE_ARCHIVE_ENABLED!=="true"||env.PULSE_OFFLINE==="true"||!numeric(session_id))
     throw Error("Archive job disabled or missing settings");
   const numbers=[...new Set(bills.map(normalizeBill))];
   if(!numbers.length||numbers.length>50||numbers.includes(null))throw Error("Provide 1 to 50 GA bill numbers");
   const db=store||database(env);
-  const fetchOne=(operation,id)=>legiscan({operation,id,send,env,sleep});
+  const {archive,details}=await source(env,session_id);
+  if(archive.stale||archive.session?.state!=="GA"||Number(archive.session.session_id)!==session_id||
+    !Array.isArray(archive.records))throw Error("Georgia archive identity or freshness unavailable");
   const results=[];
   for(const bill_number of numbers){
     const key={state:"GA",session_id,bill_number};
@@ -175,9 +176,14 @@ export async function ingestVersions({bills,env=providerSettings(process.env),st
     try{resolved=await db.resolve(key)}catch{continue}
     if(!numeric(resolved?.legiscan_id))continue;
     try{
-      const identity={...key,legiscan_id:resolved.legiscan_id};
-      const {bill}=await fetchOne("getBill",identity.legiscan_id);
+      const matches=archive.records.filter(r=>r.bill_number===bill_number);
+      const identity=matches[0];
+      if(matches.length!==1||identity.state!=="GA"||Number(identity.session_id)!==session_id||
+        !numeric(identity.ga_legislation_id)||!numeric(identity.ga_session_id)||
+        String(identity.legiscan_id)!==String(resolved.legiscan_id)){log.outcome="conflict";continue}
+      const bill=await retry(()=>details.bill(identity),sleep);
       if(bill?.state!=="GA"||Number(bill.session_id??bill.session?.session_id)!==session_id||
+        Number(bill.ga_session_id)!==Number(identity.ga_session_id)||Number(bill.ga_legislation_id)!==Number(identity.ga_legislation_id)||
         normalizeBill(bill.bill_number||bill.number)!==bill_number||String(bill.bill_id)!==String(identity.legiscan_id)){
         log.outcome="conflict";continue;
       }
@@ -188,21 +194,22 @@ export async function ingestVersions({bills,env=providerSettings(process.env),st
       for(const meta of bill.texts){
         const id=String(meta?.doc_id||meta?.text_id||meta?.id||"");
         if(!numeric(id)){incomplete=true;continue}
-        if(seen.has(id))continue;
-        seen.add(id);log.scanned++;
-        const previous=known.filter(v=>v.external_id===id);
+        const external=externalId(identity,id);
+        if(seen.has(external))continue;
+        seen.add(external);log.scanned++;
+        const previous=known.filter(v=>v.external_id===external);
         if(previous.length>1)conflict=true;
         if(previous.length&&env.PULSE_REINDEX!=="true")continue;
         if(remaining--<=0){incomplete=true;continue}
         try{
-          const {text}=await fetchOne("getBillText",id);
+          const text=await retry(()=>details.text(identity,id),sleep);
           const row=await snapshot({identity,meta,text});
           if(previous.some(v=>v.checksum!==row.checksum))conflict=true;
           if(!row.issued||row.extraction==="ocr-review")incomplete=true;
           log.stored+=await db.save(row);
         }catch{incomplete=true}
       }
-      if(known.some(v=>!seen.has(v.external_id)))conflict=true;
+      if(known.some(v=>v.external_id.startsWith("GA-")&&!seen.has(v.external_id)))conflict=true;
       log.outcome=conflict?"conflict":incomplete?"incomplete":"ok";
     }catch{log.outcome="unavailable"}
     finally{await db.log(log)}

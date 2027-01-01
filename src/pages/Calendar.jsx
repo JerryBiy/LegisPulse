@@ -8,6 +8,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { api } from "@/api/apiClient";
+import { billSourceLink } from "@/services/legiscan";
 import {
   specialSessionQuery,
   fetchAllCommittees,
@@ -755,7 +756,7 @@ export default function CalendarPage() {
                 title: bill.title,
                 status: bill.last_action,
                 statusDate: bill.last_action_date,
-                openstates_url: bill.url || bill.state_link,
+                source_url: billSourceLink(bill),
               }
             : {
                 id: billKey(number),
@@ -2316,7 +2317,7 @@ function LegislativeEventModal({
           title: bill.title,
           status: bill.last_action,
           statusDate: bill.last_action_date,
-          openstates_url: bill.url || bill.state_link,
+          source_url: billSourceLink(bill),
         }
       : {
           id: billKey(number),
@@ -2555,9 +2556,9 @@ function LegislativeEventModal({
                         </p>
                       )}
                     </div>
-                    {bill.openstates_url && (
+                    {bill.source_url && (
                       <a
-                        href={bill.openstates_url}
+                        href={bill.source_url}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="text-blue-600 hover:text-blue-800 shrink-0"

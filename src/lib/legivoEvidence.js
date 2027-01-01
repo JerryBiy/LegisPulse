@@ -9,7 +9,7 @@ export const intents = Object.freeze({
 });
 export const scopes = {official:"Public sources", workspace:"My authorized work", combined:"Public and workspace"};
 export const sourceLabels = {
-  bill:"LegiScan archive", version:"Source document", meeting:"Georgia meeting archive",
+  bill:"Georgia bill archive", version:"Source document", meeting:"Georgia meeting archive",
   agenda:"Working agenda", note:"Office note", segment:"Transcript excerpt", doc:"Workspace document"
 };
 const guides = {
@@ -45,6 +45,16 @@ export function safeSource(value) {
     const url=new URL(value);
     return url.protocol==="https:" && !url.username && !url.password ? url.href : null;
   } catch { return null; }
+}
+// Stable archive references predate the Georgia source adapter. A local row ID
+// cannot be used to construct a Georgia General Assembly URL.
+export function normalizeEvidence(row) {
+  if(row.kind!=="bill"||row.visibility!=="archive")return row;
+  const url=safeSource(row.url);
+  const official=url?.match(/^https:\/\/(?:www\.)?legis\.ga\.gov\/legislation\/([1-9]\d*)\/?$/);
+  const local=String(row.ref||"").match(/^bill:(\d+)$/);
+  return {...row,url:official?url:null,anchor:official?"Georgia General Assembly · "+official[1]:
+    "Archive record"+(local?" · "+local[1]:"")};
 }
 export function isStale(value,now=Date.now()) {
   const time=Date.parse(value);

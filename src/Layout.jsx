@@ -1,6 +1,7 @@
 import { WorkspaceControls, useWorkspace } from "@/lib/WorkspaceContext";
 import { pulseEnabled } from "@/components/experience/flags";
 import Shell from "@/components/experience/Shell";
+import { sourceLabel } from "@/services/legiscan";
 import React, { useMemo } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { createPageUrl } from "@/utils";
@@ -136,6 +137,7 @@ function AppLayout({ children, currentPageName: _currentPageName }) {
     allSessionSyncProgress,
     allSessionSyncFailures,
     lastAllSessionsSyncAt,
+    billSource,
     allSessionSyncError,
   } = useLegislativeSession();
 
@@ -454,13 +456,13 @@ function AppLayout({ children, currentPageName: _currentPageName }) {
                 {isSyncingAllSessions && (
                   <span className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-700">
                     <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-                    Syncing all sessions {allSessionSyncProgress.completed ?? 0}/
+                    Syncing selected session {allSessionSyncProgress.completed ?? 0}/
                     {allSessionSyncProgress.total ?? 0}
                   </span>
                 )}
                 {!isSyncingAllSessions && lastAllSessionsSyncAt && (
                   <span className="text-xs text-slate-500">
-                    All sessions synced {new Date(lastAllSessionsSyncAt).toLocaleString()}
+                    {sourceLabel(billSource.source)} checked {new Date(lastAllSessionsSyncAt).toLocaleString()}
                   </span>
                 )}
                 {!isSyncingAllSessions && allSessionSyncFailures.length > 0 && (

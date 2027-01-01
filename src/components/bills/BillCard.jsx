@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { billSourceLink } from "@/services/legiscan";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -116,6 +117,7 @@ export default function BillCard({
       ? bill.sponsors
       : [bill.sponsor, ...(bill.co_sponsors || [])].filter(Boolean);
   const sponsorsText = allSponsors.length ? allSponsors.join(", ") : "Unknown";
+  const source = billSourceLink(bill);
   const sponsorCharLimit = 28;
   const isSponsorTruncated = sponsorsText.length > sponsorCharLimit;
   const visibleSponsors =
@@ -175,7 +177,7 @@ export default function BillCard({
                 </>
               )}
             </Button>
-            {(bill.pdf_url || bill.url) && (
+            {source && (
               <Button
                 variant="ghost"
                 size="icon"
@@ -183,7 +185,8 @@ export default function BillCard({
                 className="opacity-60 group-hover:opacity-100 transition-opacity"
               >
                 <a
-                  href={bill.pdf_url || bill.url}
+                  href={source}
+                  aria-label={"Source for " + bill.bill_number}
                   target="_blank"
                   rel="noopener noreferrer"
                 >

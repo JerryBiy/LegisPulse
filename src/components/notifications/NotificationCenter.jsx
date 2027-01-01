@@ -227,8 +227,7 @@ export default function NotificationCenter({
                       </p>
                       {notification.extra?.requires_official_confirmation && (
                         <p className="mb-2 text-xs font-medium text-amber-700">
-                          Early alert — awaiting confirmation from LegiScan or
-                          official legislative records.
+                          Early alert awaiting confirmation from Georgia’s official records.
                         </p>
                       )}
                       <div className="flex items-center justify-between">

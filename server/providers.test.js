@@ -3,14 +3,13 @@ import assert from 'node:assert/strict';
 import {Readable} from 'node:stream';
 import {buildProviderHandler,providerSettings} from './providers.js';
 import viteConfig from '../vite.config.js';
-import {refreshArchive} from './archive.js';
 
-const env={LEGISCAN_API_KEY:'server-only',OPENSTATES_API_KEY:'server-only',
- OPENAI_API_KEY:'server-only',PULSE_AI_ENABLED:'true',PULSE_ARCHIVE_ENABLED:'true',LEGISCAN_SESSION_ID:'999'};
+
+const env={OPENAI_API_KEY:'server-only',PULSE_AI_ENABLED:'true'};
 const ctx={principal:'synthetic', selected:{state:'GA',session_id:999},sessions:[{state:'GA',session_id:999}]};
 async function call(kind,data,opts={}) {
  const send=opts.send||(()=>Response.json({status:'OK'}));
- const handle=buildProviderHandler({env:opts.env||env,authenticate:async()=>opts.ctx||ctx,send});
+ const handle=buildProviderHandler({env:opts.env||env,authenticate:async()=>opts.ctx||ctx,send,archive:opts.archive,details:opts.details});
  const multipart=data instanceof FormData?new Response(data):null;
  const req=Readable.from([Buffer.from(multipart?await multipart.arrayBuffer():JSON.stringify(data))]);
  req.headers={authorization:opts.auth??'Bearer test-only','content-type':multipart?.headers.get('content-type')||'application/json'};
@@ -20,39 +19,35 @@ async function call(kind,data,opts={}) {
  assert.equal(response.headers['Cache-Control'],'no-store');
  return response;
 }
-test('Render transitions provider configuration without exposing any provider key to Vite',async()=>{
+test('Retired integrations stay disabled even with legacy secrets in the Render environment',async()=>{
  const legacy={RENDER:'true',VITE_LEGISCAN_API_KEY:'fixture',VITE_OPENSTATES_API_KEY:'fixture',VITE_OPENAI_API_KEY:'fixture'};
  const server=providerSettings(legacy);
  for(const name of ['LEGISCAN_API_KEY','OPENSTATES_API_KEY','OPENAI_API_KEY']) {
-   assert.equal(server[name],'fixture');
    assert.ok(!viteConfig.envPrefix.some(prefix=>('VITE_'+name).startsWith(prefix)));
-   assert.equal(providerSettings({...legacy,[name]:'rotated'})[name],'rotated');
-   assert.equal(providerSettings({...legacy,[name]:''})[name],'');
-   assert.equal(providerSettings({...legacy,RENDER:'false'})[name],undefined);
+   assert.equal(server[name],name==='OPENAI_API_KEY'?'fixture':undefined);
  }
+ let calls=0;
+ for (const kind of ['legiscan','openstates','openstates-graphql']) {
+   assert.equal((await call(kind,{operation:'getSessionList'},{env:server,send:()=>{calls++}})).status,404);
+ }
+ assert.equal(calls,0);
  assert.equal((await call('analysis',{prompt:'test'},{env:server})).status,503);
- assert.equal((await call('legiscan',{operation:'getSessionList'},{env:server})).status,200);
 });
 test('Provider endpoints require authenticated, approved scope and server configuration',async()=>{
  assert.equal((await call('analysis',{prompt:'test'},{auth:''})).status,401);
  assert.equal((await call('analysis',{prompt:'test'},{ctx:{}})).status,403);
  assert.equal((await call('analysis',{prompt:'test'},{env:{PULSE_OFFLINE:'true'}})).status,503);
  assert.equal((await call('analysis',{prompt:'test'},{env:{}})).status,503);
- assert.equal((await call('legiscan',{operation:'getMasterList',params:{id:882}})).status,403);
- assert.equal((await call('legiscan',{operation:'other'})).status,400);
- assert.equal((await call('openstates',{path:'https://fixture.invalid'})).status,400);
- assert.equal((await call('openstates-graphql',{query:'mutation {}'})).status,400);
+ assert.equal((await call('georgia',{operation:'getMasterList',params:{id:882}})).status,403);
+ assert.equal((await call('georgia',{operation:'other'})).status,400);
 });
 test('Provider keys stay on server. Caller cannot choose a model or redirect traffic',async()=>{
  let sent;
  const capture=(url,init)=>{sent={url:new URL(url),init};return Response.json({status:'OK'})};
- const response=await call('legiscan',{operation:'getMasterList',params:{id:999,key:'unknown',state:'ZZ'}},{send:capture});
+ const response=await call('analysis',{prompt:'draft',model:'unapproved'},{send:capture});
  assert.equal(response.status,200);
- assert.equal(sent.url.host,'api.legiscan.com');
- assert.equal(sent.url.searchParams.get('key'),env.LEGISCAN_API_KEY);
- assert.equal(sent.url.searchParams.get('state'),'GA');
+ assert.equal(sent.url.host,'api.openai.com');
  assert.ok(!JSON.stringify(response.body).includes('server-only'));
- assert.equal((await call('analysis',{prompt:'draft',model:'unapproved'},{send:capture})).status,200);
  assert.equal(sent.init.redirect,'error');
  const chat=JSON.parse(sent.init.body);
  assert.equal(chat.model,'gpt-6-luna');
@@ -111,14 +106,23 @@ test('Dictation sends a server-selected model and the corresponding multipart la
  assert.equal(body.get('language'),'en');
  assert.equal(body.has('languages[]'),false);
 });
-test('Server archive validates provider directory and item identity before publishing',async()=>{
- const source=(sid=999)=>url=>Response.json(url.searchParams.get('op')==='getSessionList'?
-   {status:'OK',sessions:[{session_id:999,state:'GA',session_name:'Regular'}]}:
-   {status:'OK',masterlist:{session:{session_id:sid},1:{number:'HB 12',bill_id:345,title:'Example'}}});
- let published=0;
- const publish=(s,bills)=>{published++;assert.equal(s.session_id,999);assert.equal(bills[0].chamber,'house');assert.equal(bills[0].bill_number,'HB12')};
- await refreshArchive({env,send:source(),publish});
- await assert.rejects(refreshArchive({env,send:source(997),publish}),/Inconsistent/);
- await assert.rejects(refreshArchive({env:{...env,PULSE_OFFLINE:'true'},send:source(),publish}),/disabled/);
- assert.equal(published,1);
+
+test('Georgia routes resolve session-bound records before detail or PDF access without provider keys',async()=>{
+ const row={legiscan_id:'144',bill_number:'HB1',ga_legislation_id:70001};
+ const archive={get:async session=>({records:[row],session:{...session,dataset_hash:'verified'},stale:false}),
+   find:async (_s,_client,id,number)=>String(id)===row.legiscan_id && (!number||number===row.bill_number) ? row : null};
+ const details={bill:async r=>({bill_id:r.legiscan_id}),text:async(r,id)=>({doc_id:id,bill_id:r.legiscan_id})};
+ const request=(operation,params={})=>call('georgia',{operation,params},{archive,details,env:{}});
+ assert.equal((await request('getSessionList')).body.sessions.length,1);
+ assert.equal((await request('getMasterList',{id:999})).body.records.length,1);
+ const same=(await request('getMasterList',{id:999,ifHash:'verified'})).body;
+ assert.equal(same.unchanged,true);
+ assert.equal(same.records,undefined);
+ assert.equal((await request('getBill',{sessionId:999,id:144,billNumber:'HB 1'})).body.bill.bill_id,'144');
+ assert.equal((await request('getBill',{sessionId:999,id:144,billNumber:'HB2'})).status,404);
+ assert.equal((await request('getBill',{sessionId:222,id:144})).status,403);
+ assert.equal((await request('getBill',{sessionId:999,id:'https://invalid.example'})).status,400);
+ assert.equal((await request('getBillText',{sessionId:999,id:444})).status,400);
+ assert.equal((await request('getBillText',{sessionId:999,billId:144,id:444})).body.text.doc_id,444);
+ assert.equal((await request('getBillText',{sessionId:999,billId:155,id:444})).status,404);
 });

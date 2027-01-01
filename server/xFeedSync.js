@@ -104,8 +104,8 @@ function getMonitoredHandles() {
 
 function getConfiguredSessionIds() {
   const raw =
-    String(process.env.X_LEGISCAN_SESSION_IDS ?? "").trim() ||
-    String(process.env.LEGISCAN_SESSION_ID ?? "").trim();
+    String(process.env.X_PULSE_SESSION_IDS ?? process.env.X_LEGISCAN_SESSION_IDS ?? "").trim() ||
+    String(process.env.PULSE_SESSION_ID ?? process.env.LEGISCAN_SESSION_ID ?? "").trim();
   return new Set(
     raw
       .split(",")

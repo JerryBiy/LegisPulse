@@ -93,7 +93,7 @@ let cachedSessionDirectory = null;
 let cachedSessionDirectoryAt = 0;
 
 const configuredLegiscanSessionId = Number(
-  import.meta.env?.VITE_LEGIS_GA_LEGISCAN_SESSION_ID,
+  import.meta.env?.VITE_PULSE_SESSION_ID,
 );
 const configuredGaSessionId = Number(
   import.meta.env?.VITE_LEGIS_GA_SESSION_ID,
@@ -155,7 +155,7 @@ function sessionYears(session) {
   };
 }
 
-function normalizeProviderSession(session) {
+export function normalizeProviderSession(session) {
   const id = Number(
     session?.id ??
       session?.sessionId ??
@@ -217,14 +217,14 @@ export async function getCurrentSessionId() {
 }
 
 /**
- * Resolve a LegiScan session to the separate legis.ga.gov session namespace.
+ * Resolve a LegisPulse session to the separate legis.ga.gov session namespace.
  * The provider's session directory is matched by year range and regular vs.
- * special session. LegiScan IDs are never passed to legis.ga.gov endpoints.
+ * special session. Local IDs are never passed to legis.ga.gov endpoints.
  */
 export async function resolveLegisGaSessionMapping(legiscanSession) {
   const legiscanSessionId = Number(legiscanSession?.session_id);
   if (!isPositiveSessionId(legiscanSessionId)) {
-    throw new Error("A valid LegiScan session is required.");
+    throw new Error("A valid legislative session is required.");
   }
 
   const directory = await getSessionDirectory();
@@ -251,7 +251,7 @@ export async function resolveLegisGaSessionMapping(legiscanSession) {
         configured.special !== selectedSpecial)
     ) {
       throw new Error(
-        "The configured legis.ga.gov session does not match the selected LegiScan session.",
+        "The configured legis.ga.gov session does not match the selected legislative session.",
       );
     }
     return sessionMapping(legiscanSessionId, configured, "configuration", sessions);
@@ -292,7 +292,7 @@ export async function resolveLegisGaSessionMapping(legiscanSession) {
   }
 
   throw new Error(
-    "No exact legis.ga.gov session matches the selected LegiScan session.",
+    "No exact legis.ga.gov session matches the selected legislative session.",
   );
 }
 
@@ -300,7 +300,7 @@ export async function resolveLegisGaSessionMapping(legiscanSession) {
 export async function verifyLegisGaSessionMapping(legiscanSessionId) {
   if (!isLegisGaSessionMapped(legiscanSessionId)) {
     throw new Error(
-      "No verified legis.ga.gov mapping is configured for this LegiScan session.",
+      "No verified legis.ga.gov mapping is configured for this legislative session.",
     );
   }
   return {

@@ -14,7 +14,7 @@ Post-migration verification matched all recorded data except the two attempt tim
 
 ### Service configuration
 
-Keep the Node web service and Supabase project paired. Use the public URL and publishable key for browser authentication. Keep service and provider secrets on the server. Rotate legacy browser credentials as described in the README. Set the worker and transcription function to use the same `TRANSCRIBE_SHARED_SECRET`. The legacy hosted LC function and the Node job both require an explicit Georgia and LegiScan session mapping. Use only one scheduler for each job. The Edge LC function is a legacy deployment outside the original source tree. The Node implementation is maintained in `server/lcRecheck.js`.
+Keep the Node web service and Supabase project paired. Use the public URL and publishable key for browser authentication. Keep service and provider secrets on the server. Rotate legacy browser credentials as described in the README. Set the worker and transcription function to use the same `TRANSCRIBE_SHARED_SECRET`. The legacy hosted LC function and the Node job both require an explicit Georgia and archive session mapping. Use only one scheduler for each job. The Edge LC function is a legacy deployment outside the original source tree. The Node implementation is maintained in `server/lcRecheck.js`.
 
 ## What to try
 
@@ -35,9 +35,7 @@ npm ci --ignore-scripts --no-audit --no-fund
 npm ci --prefix staging --ignore-scripts --no-audit --no-fund
 $env:VITE_SUPABASE_URL='http://127.0.0.1:59997'
 $env:VITE_SUPABASE_ANON_KEY='synthetic-audit-only'
-$env:VITE_LEGISCAN_ENABLED='false'
-$env:VITE_OPENSTATES_ENABLED='false'
-$env:VITE_AUTO_SYNC='false'
+$env:VITE_GEORGIA_AUTO_SYNC='false'
 $env:PULSE_OFFLINE='true'
 npm run build
 npm run lint
@@ -79,11 +77,11 @@ Every shared action requires an active, verified, non-quarantined membership and
 | `legislative_identities` | UUID and unique state, session, type and identifier with derived origin chamber. The scoped upstream ID remains an alias. New client references contain the number with prefix and optional provider ID. Original bill IDs, URLs and tracking references remain in place. Unknown and conflicting legacy links get review entries. |
 | `get_team_bills_data` | Official projected fields for selected team and session. Personal bill drafts and AI annotations are excluded. Actual private working copies remain user-owned. |
 | `workspace_evidence(p_team,p_note,p_action,p_query)` | Invoker rights, current note access and action grant. Supports read, search, export, ai_read and notify, with a limit of 50. |
-| `/api/providers/{legiscan,openstates,openstates-graphql,analysis,speech}` | Same-origin POST with bearer authentication, verified server context, bounded input, timeout, allowed destinations and per-process limits. Server keys stay off the client. Errors exclude upstream response content. Speech uses multipart audio. Provider failures remain visible. |
+| `/api/providers/{georgia,analysis,speech}` | Same-origin POST with bearer authentication, verified server context, bounded input, timeout, allowed destinations and per-process limits. Server keys stay off the client. Errors exclude upstream response content. Speech uses multipart audio. Provider failures remain visible. |
 | `publish_ga_archive` | Service-only atomic import via server/archive.js. Validates GA directory, session, item identities and count. No deletion on partial lists. Existing normalization is shared with manual refresh. The operator configures one explicit session per invocation. Browser calendar observations and bill enrichments are personal. |
 | `pulse_worker_authorized(p_id)` | Service-only boolean for a recording. Worker and Edge require TRANSCRIBE_SHARED_SECRET. Check service URL, gateway settings and secrets together in separate hosted staging before enabling. Manual LC and X jobs require their respective secret headers. |
 
-The example environment disables outbound work. PULSE_OFFLINE blocks Node jobs, provider calls and the worker. PULSE_AI_ENABLED and PULSE_ARCHIVE_ENABLED require explicit opt-in. VITE_LEGISCAN_ENABLED, VITE_OPENSTATES_ENABLED and VITE_AUTO_SYNC are public controls. Do not use a flag to bypass database policy. The local preview also blocks network resources via a browser policy. For a separately authorized integration test, the Vite route for /api/providers points to the Node host on loopback port 4001. The Node host must be configured separately. Never place a provider or service credential in a VITE variable.
+The example environment disables outbound work. PULSE_OFFLINE blocks Node jobs, provider calls and the worker. PULSE_AI_ENABLED and PULSE_ARCHIVE_ENABLED require explicit opt-in. VITE_GEORGIA_AUTO_SYNC controls the browser refresh. Do not use a flag to bypass database policy. The local preview also blocks network resources via a browser policy. For a separately authorized integration test, the Vite route for /api/providers points to the Node host on loopback port 4001. The Node host must be configured separately. Never place a provider or service credential in a VITE variable.
 
 ## Migration and recovery
 

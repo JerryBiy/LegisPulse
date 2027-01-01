@@ -2,13 +2,17 @@
 
 ## Public sources
 
-The canonical item key is the Georgia jurisdiction, LegiScan session ID and normalized bill number in `legislative_bill_cache`. Existing archive, LC alert, calendar and agenda flows remain available. The additive migration `20270101065254_legivo_knowledge.sql` uses foreign keys to the existing archive and selected sessions. Each version has a stable UUID, provider document ID, extraction method, normalized text checksum, source URL, optional document date, raw and normalized LC token and page or section anchors. Application users cannot insert, change or delete archive versions. The trusted publisher has insert and read access to the new snapshot and job tables.
+The canonical item key is the Georgia jurisdiction, internal session ID and normalized bill number in `legislative_bill_cache`. Existing archive, LC alert, calendar and agenda flows remain available. The additive migration `20270101065254_legivo_knowledge.sql` uses foreign keys to the existing archive and selected sessions. Each version has a stable UUID, provider document ID, extraction method, normalized text checksum, source URL, optional document date, raw and normalized LC token and page or section anchors. Application users cannot insert, change or delete archive versions. The trusted publisher has insert and read access to the new snapshot and job tables.
 
-Use Node with the project's locked dependencies. The workers reuse Supabase JS for database access, the existing LegiScan adapter conventions and LC parser, PDF.js for embedded text and parse5 for inert HTML extraction. These libraries already support the required formats. No external vector store, public upload bucket or browser-held worker credential is needed.
+Use Node with the project's locked dependencies. The workers reuse Supabase JS for database access, the Georgia General Assembly client and LC parser, PDF.js for embedded text and parse5 for inert HTML extraction. These libraries already support the required formats. No external vector store, public upload bucket or browser-held worker credential is needed.
 
-### LegiScan worker
+### Georgia detail and version worker
 
-Run the worker from a trusted environment after importing the Georgia master list. Configure server-only `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `LEGISCAN_API_KEY`, `LEGISCAN_SESSION_ID` and `PULSE_ARCHIVE_ENABLED=true`. Keep `PULSE_OFFLINE` unset for live reads. Use only records you have permission to retain.
+Run the worker from a trusted environment after importing the Georgia master list. Configure server-only `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `PULSE_SESSION_ID` and `PULSE_ARCHIVE_ENABLED=true`. Keep `PULSE_OFFLINE` unset for live reads. Use only records you have permission to retain. No external bill-data key is needed.
+
+`server/georgiaDetail.js` matches the state session, library, bill number, official legislation ID and document ID before constructing a Georgia PDF URL. Existing database references stay stable. Internal session 2167 maps to regular Georgia session 1033. Internal session 2268 maps to special Georgia session 1034, where HB 1 is listed as HB 1EX. The adapter excludes local advertisements and unrelated amendments.
+
+[Georgia Commons](https://georgiacommons.org/api) provides publication dates and a secondary public index. If an official PDF is unavailable, the adapter can request the exact version's plain text through a verified document ID such as [HB 638 version 235321](https://api.georgiacommons.org/api/documents/bill:2025-2026/hb638@235321/text). The response identifies the source used. Unverified dates stay blank. Generated summaries are excluded. A conflicting official bill identity stops retrieval.
 
 ```sh
 node server/legivoIngest.js HB638 HB1
@@ -22,11 +26,11 @@ A second connector supports reviewed, direct Georgia PDF sources. It accepts an 
 node server/legivoGeorgia.js ../ga-versions.json
 ```
 
-The example contains two distinct LC drafts for [HB 638](https://www.legis.ga.gov/legislation/70829). The [revision directory](https://legiscan.com/GA/drafts/HB638/2025) identifies the [introduced draft](https://www.legis.ga.gov/api/legislation/document/20252026/233987) and [committee substitute](https://www.legis.ga.gov/api/legislation/document/20252026/235321). Both nine-page PDFs passed local extraction. The revision date and PDF creation date can differ. Keep these fields separate. This pair covers only part of the history. Review any additional sources against the approved session and upstream listing before inserting with the same version uniqueness keys.
+The example contains two distinct LC drafts for [HB 638](https://www.legis.ga.gov/legislation/70829). The [revision directory](https://api.georgiacommons.org/api/documents/bill:2025-2026/hb638) identifies the [introduced draft](https://www.legis.ga.gov/api/legislation/document/20252026/233987) and [committee substitute](https://www.legis.ga.gov/api/legislation/document/20252026/235321). Both nine-page PDFs passed local extraction. The revision date and PDF creation date can differ. Keep these fields separate. This pair covers only part of the history. Review any additional sources against the approved session and upstream listing before inserting with the same version uniqueness keys.
 
 ## Search and permissions
 
-The Knowledge library reports selected-session counts, stale or undated archives, review flags, duplicate groups and recent failed imports. Refresh queries the database. Recover by rerunning the worker for the listed bills. Unsupported binary content, unreadable PDFs and unverified OCR need manual review. The worker stores extracted text and page offsets, with a 400,000 character ceiling. It does not reconstruct omitted text or infer a chamber from an LC suffix.
+The Knowledge library reports selected-session counts, stale or undated archives, review flags, duplicate groups and recent failed imports. Refresh queries the database. Recover by rerunning the worker for the listed bills. Unsupported binary content, unreadable PDFs and unverified OCR need manual review. The worker stores extracted text and page offsets, with a 400,000 character ceiling. Unrecognized chamber labels remain unknown.
 
 | Authenticated interface | Contract |
 | --- | --- |
@@ -37,10 +41,10 @@ The Knowledge library reports selected-session counts, stale or undated archives
 
 All lookups use the requesting user's row permissions. Full-text search combines PostgreSQL English keyword indexes and structured identifiers. Search has no embedding dependency. Calendar records and agenda snapshots remain keyed by meeting identity. A personal agenda match is independent of a committee name or meeting date. Transcript timestamps and speaker labels come from existing authorized records. Private records remain distinct from official snapshots. Removing a source or revoking access blocks dependent draft reads. The active view rechecks displayed evidence on focus and every 15 seconds.
 
-Coverage is limited to registered Georgia sessions and material actually present in the archive. Other states, a universal fiscal-note feed, external semantic search and automated OCR correction are outside this connector. The snapshot interface accepts fiscal material only through a separately reviewed adapter. LegiScan and Georgia IDs come from different namespaces. Different extracts can include changed headers or line numbers, so a text change requires human interpretation.
+Coverage is limited to registered Georgia sessions and material actually present in the archive. Other states, a universal fiscal-note feed, external semantic search and automated OCR correction are outside this connector. The snapshot interface accepts fiscal material only through a separately reviewed adapter. The archive's legacy ID column holds stable application keys. Only the confirmed state ID can produce a Georgia source URL. Different extracts can include changed headers or line numbers, so a text change requires human interpretation.
 
 ## Verify and recover
 
-Run `node --test server/legivo.test.js staging/knowledge.test.mjs` for synthetic source, extraction, deduplication, resume, access revocation, date ambiguity and session tests. The browser preview seeds synthetic HB10 versions in session 9001. Real imports use no synthetic seed.
+Run `node --test server/georgiaDetail.test.js server/legivo.test.js staging/knowledge.test.mjs` for synthetic source, extraction, deduplication, resume, access revocation, date ambiguity and session tests. The browser preview seeds synthetic HB10 versions in session 9001. Real imports use no synthetic seed.
 
 For rollback, stop the worker, disable the new views through the application release flag and return to the previous compatible frontend. Leave existing source tables, audit and drafts intact. Remove additive database objects only through a reviewed follow-up migration after backing up data and checking downstream workflow dependencies.

@@ -42,12 +42,9 @@ import {
 } from "lucide-react";
 import { format } from "date-fns";
 import { api } from "@/api/apiClient";
-import { fetchBillPDFLink, fetchBillTextForAI } from "@/services/legiscan";
-
-const isLikelyPdfUrl = (url) => {
-  if (!url) return false;
-  return String(url).toLowerCase().includes(".pdf");
-};
+import { billSourceLink, fetchBillTextForAI } from "@/services/legiscan";
+import { useBillDocument } from "./useBillDocument";
+import BillRecord from "./BillRecord";
 
 const formatKeyLabel = (key) =>
   String(key || "")
@@ -138,7 +135,7 @@ const getStatusColor = (status) => {
 };
 
 export default function BillDetailsModal({
-  bill,
+  bill: savedBill,
   isOpen,
   onClose,
   isTracked,
@@ -159,119 +156,12 @@ export default function BillDetailsModal({
   const [isGeneratingSummary, setIsGeneratingSummary] = useState(false);
   const [generatedSummary, setGeneratedSummary] = useState(null);
   const [aiError, setAiError] = useState("");
-  const [pdfLink, setPdfLink] = useState(null);
-  const [pdfStatus, setPdfStatus] = useState("idle");
-  const [resolvedSponsors, setResolvedSponsors] = useState([]);
-
-  useEffect(() => {
-    if (!bill) {
-      setResolvedSponsors([]);
-      return;
-    }
-
-    const initialSponsors =
-      Array.isArray(bill.sponsors) && bill.sponsors.length
-        ? bill.sponsors
-        : [bill.sponsor, ...(bill.co_sponsors || [])].filter(Boolean);
-    setResolvedSponsors(initialSponsors);
-  }, [bill]);
+  const {record:bill,provenance,link:pdfLink,label:documentLabel,loading:checkingDocument,failed:documentFailed,retry} = useBillDocument(savedBill,isOpen);
 
   useEffect(() => {
     setGeneratedSummary(null);
     setAiError("");
-  }, [bill?.id, isOpen]);
-
-  useEffect(() => {
-    if (!bill || !isOpen) return;
-
-    const currentLink = bill?.pdf_url || bill?.url || null;
-    const hasDirectPdf = isLikelyPdfUrl(currentLink);
-
-    if (currentLink && hasDirectPdf) {
-      setPdfLink(currentLink);
-      setPdfStatus("ready");
-      return;
-    }
-
-    // No direct PDF yet; attempt to fetch from LegiScan getBillText.
-    if (currentLink) {
-      setPdfLink(currentLink);
-    } else {
-      setPdfLink(null);
-    }
-    setPdfStatus("loading");
-
-    if (bill.legiscan_id) {
-      fetchBillPDFLink(bill.legiscan_id)
-        .then(async (result) => {
-          const link = result?.pdfLink || null;
-          const sponsorNames = Array.isArray(result?.sponsorNames)
-            ? result.sponsorNames
-            : [];
-
-          if (sponsorNames.length > 0) {
-            setResolvedSponsors(sponsorNames);
-          }
-
-          if (link) {
-            setPdfLink(link);
-            setPdfStatus("ready");
-
-            if (bill.id) {
-              const primarySponsor =
-                sponsorNames[0] || bill.sponsor || "Unknown";
-              const coSponsors = sponsorNames.slice(1);
-              const existingSponsors = Array.isArray(bill.sponsors)
-                ? bill.sponsors
-                : [];
-
-              const needsPdfUpdate = link !== bill.pdf_url;
-              const needsSponsorUpdate =
-                sponsorNames.length > 0 &&
-                (primarySponsor !== bill.sponsor ||
-                  JSON.stringify(sponsorNames) !==
-                    JSON.stringify(existingSponsors) ||
-                  JSON.stringify(coSponsors) !==
-                    JSON.stringify(
-                      Array.isArray(bill.co_sponsors) ? bill.co_sponsors : [],
-                    ));
-
-              if (!needsPdfUpdate && !needsSponsorUpdate) {
-                return;
-              }
-
-              try {
-                const updatedBill = await api.entities.Bill.update(
-                  bill.id,
-                  {
-                    pdf_url: link,
-                    sponsor: primarySponsor,
-                    sponsors: sponsorNames,
-                    co_sponsors: coSponsors,
-                  },
-                  bill.session_id,
-                  bill.state || "GA",
-                );
-
-                if (onBillUpdate && updatedBill) {
-                  onBillUpdate(updatedBill);
-                }
-              } catch (error) {
-                console.warn("Failed to cache resolved bill metadata", error);
-              }
-            }
-          } else {
-            setPdfStatus("notfound");
-          }
-        })
-        .catch((err) => {
-          console.error("Failed to fetch PDF link", err);
-          setPdfStatus(currentLink ? "ready" : "notfound");
-        });
-    } else {
-      setPdfStatus(currentLink ? "ready" : "notfound");
-    }
-  }, [bill, isOpen]);
+  }, [bill?.id,isOpen]);
 
   // Update document title when bill changes
   useEffect(() => {
@@ -285,9 +175,7 @@ export default function BillDetailsModal({
   if (!bill) return null;
 
   const allSponsors =
-    resolvedSponsors.length > 0
-      ? resolvedSponsors
-      : [bill.sponsor, ...(bill.co_sponsors || [])].filter(Boolean);
+    bill.sponsors?.length ? bill.sponsors : [bill.sponsor, ...(bill.co_sponsors || [])].filter(Boolean);
   const sponsorsText = allSponsors.length ? allSponsors.join(", ") : "Unknown";
   const safeBillSummary = formatAiText(bill.summary);
   const safeBillChanges = formatAiText(bill.changes_analysis);
@@ -300,7 +188,7 @@ export default function BillDetailsModal({
     try {
       const ocgaSections =
         bill.ocga_sections_affected?.join(", ") || "various sections";
-      if (!bill.legiscan_id) {
+      if (!bill.legiscan_id && !bill.bill_number) {
         throw new Error(
           "Bill text is not available for this item, so AI summary cannot be generated.",
         );
@@ -308,14 +196,14 @@ export default function BillDetailsModal({
 
       let billTextContext = "";
       try {
-        billTextContext = await fetchBillTextForAI(bill.legiscan_id);
+        billTextContext = await fetchBillTextForAI(bill);
       } catch (error) {
         console.warn("Unable to fetch bill text for AI context", error);
       }
 
       if (!billTextContext) {
         throw new Error(
-          "Bill text is not available from LegiScan for this bill. AI summary was not generated.",
+          "Georgia bill text is unavailable. AI summary was not generated.",
         );
       }
 
@@ -558,7 +446,7 @@ export default function BillDetailsModal({
               <Button
                 variant="outline"
                 size="sm"
-                disabled={pdfStatus !== "ready"}
+                disabled={!pdfLink || checkingDocument}
                 onClick={() => {
                   if (pdfLink) {
                     window.open(pdfLink, "_blank", "noopener,noreferrer");
@@ -567,17 +455,14 @@ export default function BillDetailsModal({
                 className="gap-2"
               >
                 <ExternalLink className="w-4 h-4" />
-                {pdfStatus === "ready"
-                  ? "View PDF"
-                  : pdfStatus === "loading"
-                    ? "Fetching PDF..."
-                    : "PDF not available"}
+                {documentLabel}
               </Button>
             </div>
           </DialogTitle>
         </DialogHeader>
 
         <div className="space-y-6">
+          {documentFailed && <p role="status" className="text-sm text-amber-900">The latest Georgia document could not be verified. <button className="underline" onClick={()=>retry()}>Retry</button></p>}
           {/* Bill Overview */}
           <Card>
             <CardHeader>
@@ -659,6 +544,8 @@ export default function BillDetailsModal({
               )}
             </CardContent>
           </Card>
+
+          <BillRecord bill={bill} provenance={provenance} />
 
           {/* OCGA Sections Affected */}
           {bill.ocga_sections_affected &&
@@ -950,10 +837,10 @@ export default function BillDetailsModal({
                           </p>
                         )}
                       </div>
-                      {sub.pdf_url && (
+                      {billSourceLink(sub) && (
                         <Button variant="outline" size="sm" asChild>
                           <a
-                            href={sub.pdf_url}
+                            href={billSourceLink(sub)}
                             target="_blank"
                             rel="noopener noreferrer"
                           >

@@ -20,13 +20,13 @@ The pre-launch database already has the access controls and application schema. 
 - **Committees** — browse official committees, members, all bills, and saved bills that are currently assigned
 - **Twitter/X feed** — embedded legislative news feed
 - **Account profile & settings** — display name, username, and avatar upload
-- Store every available Georgia session from LegiScan via lightweight master lists
-- Auto-refresh current sessions and reuse historical archives until LegiScan's dataset hash changes
+- Use the Georgia General Assembly for bill lists, official actions, assigned committees and public documents
+- Check the selected current session every five minutes while the app is visible. Show the source and check time.
 - Show newest bills first (higher bill number first)
 - Search by bill number/text with improved exact matching (e.g. `HB10` and `HB 10`)
 - Track/untrack bills — persisted to your account across devices
 - Add/remove bills to your team's shared list
-- Open direct bill PDFs (uses LegiScan `getBillText` flow when available)
+- Read the official PDF for a specific bill and document ID, with exact-version text recovery from Georgia Commons
 - Fetch and display sponsor lists (cards + details)
 - Generate and regenerate AI summaries from bill text context (`summary` + `changes_analysis`)
 - Instant tab navigation — data is cached in memory so switching pages does not reload from the server
@@ -34,36 +34,11 @@ The pre-launch database already has the access controls and application schema. 
 
 ## Legislative Session Boundary
 
-The session selector is populated only from LegiScan's session list and defaults
-to its newest valid session. The selected LegiScan `session_id` is a global
-application boundary for bills, personal and team tracking, notes, LC history,
-calendar records, meetings, transcripts, alerts, notifications, and tweets.
-Same-numbered bills in different sessions are separate records.
+Choose a Georgia session from the Supabase workspace directory. The application keeps the existing session IDs and the legacy column named `legiscan_id` so saved references, team work and earlier research remain connected. New records use a local numeric ID derived from Georgia's legislation ID. Neither the browser nor the server requires a LegiScan or Open States account or key.
 
-Migration `034_legiscan_session_isolation.sql` first isolates ambiguous legacy
-rows under `session_id = 0`; migration `035_remove_legacy_session_zero.sql`
-then deletes those unassignable rows and requires a positive session ID for
-all session-owned records. Tweet ingestion must also write `state`,
-`session_id`, and session-qualified bill references.
+The Georgia General Assembly is the primary source. The independent [Georgia Commons index](https://georgiacommons.org/api) supplies a secondary listing, document recovery and roster data within its [reported coverage](https://api.georgiacommons.org/api/coverage). The shared archive stays available when updates fail. A saved bill can be available even if its PDF or publication date is unavailable.
 
-LegiScan IDs and legis.ga.gov IDs are different namespaces. The browser matches
-committee rosters and meetings through the official legis.ga.gov session
-directory by exact year range and regular/special type. Optional `VITE_*`
-mapping values can override that discovery. The server-side LC worker still
-requires its explicit, separately verified ID pair.
-
-Session syncs use database RPC upserts that update only provider-owned fields;
-they do not delete the session or overwrite user summaries, analysis, tags, or
-PDF links. Automatic refresh requires VITE_AUTO_SYNC=true. Historical sessions
-are stored once in the shared Supabase `legislative_bill_cache` and skipped
-until LegiScan's `dataset_hash` reports an archive correction. New accounts
-hydrate their user-owned bill rows from that database-local cache without a
-LegiScan request. Automatic refreshes also skip committee, people, sponsor, and
-history fan-out calls while preserving richer stored fields. Detail calls remain
-change-aware and processed in bounded batches when explicitly requested.
-Migration 037 promotes migration 036's per-user metadata and seeds the shared
-archive from historical sessions already present in `bills`, so they do not
-require another first-run LegiScan download.
+See [Georgia data and refresh behavior](docs/georgia-data.md) for identity checks, automatic refresh, recovery and the optional shared writer.
 
 ## Team Feature
 
@@ -138,7 +113,7 @@ Chat attachments use the private `team-chat-files` bucket. Downloads require an 
 | `023_ga_meetings_cache.sql`     | Cache table for legis.ga.gov committee meetings                               |
 | `024_bill_lc_history.sql`       | Global, one-row-per-bill `bill_lc_history` table (LC source of truth)         |
 | `026_lc_history_all_bills.sql`  | Adds `legislation_id` to `bill_lc_history` for all-bills tracking             |
-| `034_legiscan_session_isolation.sql` | Session keys, safe sync/legacy RPCs, and scoped indexes                |
+| `034_archive_session_isolation.sql` | Session keys, safe sync/legacy RPCs, and scoped indexes                |
 | `035_remove_legacy_session_zero.sql` | Purges ambiguous legacy rows and requires positive session IDs         |
 | `036_bill_session_sync_state.sql` | Original per-user LegiScan session dataset-version metadata               |
 | `037_shared_legislative_bill_archive.sql` | Promotes 036 to a shared archive for instant history       |
@@ -166,7 +141,6 @@ Every bill on legis.ga.gov carries an internal **LC (Legislative Counsel) number
 
 - Protected by an `x-recheck-secret` request header with mandatory `LC_RECHECK_SECRET`.
 - A scheduler (`startLcRecheckScheduler`) runs an unbounded pass ~20 s after boot and then every `LC_RECHECK_INTERVAL_MS` (default 1 hour). Concurrent runs are serialised — a second call returns `{ skipped: true, reason: "already running" }`.
-- Also proxies `POST /api/openstates-graphql` → `https://openstates.org/graphql`.
 
 ### `LcTracking` API (`src/api/apiClient.js`)
 
@@ -185,16 +159,16 @@ The **Comparison** page (`src/pages/Comparison.jsx`) compares bill versions and 
 
 ### Hybrid data sourcing
 
-The authoritative version list (with exact LC numbers and chamber labels) comes from **legis.ga.gov**, while the actual bill **text** fed to the AI comes from **LegiScan** (which exposes clean full text). The two are matched by recency so each version shows its own LC number while the diff runs on reliable text.
+The Georgia General Assembly supplies the version list and PDF links. The viewer binds each draft to its own Georgia document ID. An unavailable date remains unknown.
 
 - `src/services/legisGa.js` → `fetchBillVersionsGa(legislationId)` returns LC-bearing versions oldest-first as `{ versionNumber, name, lc, chamber, isCurrent }` (floor amendments without an LC are filtered out).
 - `src/services/legiscan.js` comparison helpers:
-  - `getGASessions()` — cached session list (newest first) for the year picker
-  - `fetchGABillsLite(sessionId)` — lean master list for fast search (cached per session)
+  - `getGASessions()` — workspace session list (newest first) for the year picker
+  - `fetchGABillsLite(sessionId)` — lean master list for search
   - `searchGABills(query, sessionId, limit)` — scored search by bill number/title
   - `findBillInSession(billNumber, sessionId)` — cross-year bill lookup
-  - `fetchBillTextVersionsForAI(id, count, maxLen)` — extracted text for the N newest versions
-  - `fetchNewestBillText(id)` — newest usable text body for a bill
+  - `fetchBillTextVersionsForAI(bill, count, maxLen)` — extracted text for the N newest versions
+  - `fetchNewestBillText(bill)` — newest usable text body for a bill
 - The AI summary is produced by `api.integrations.Core.InvokeLLM` and returns `{ chamber, chamber_note, added[], removed[], modified[], summary }`.
 
 ## Tech Stack
@@ -204,8 +178,8 @@ The authoritative version list (with exact LC numbers and chamber labels) comes 
 - **Supabase** — PostgreSQL database + Row Level Security + Auth + Realtime + Storage
 - **@tanstack/react-query** — client-side data caching (separate query clients by selected context)
 - **@emoji-mart/react** — emoji picker for team chat
-- **Node HTTP server** (`server.js`) — serves the static build, proxies OpenStates GraphQL, and hosts the LC-recheck scraper/scheduler (`server/lcRecheck.js`)
-- **LegiScan API** — bill master lists, sponsors, and version text
+- **Node HTTP server** (`server.js`) — serves the static build, verifies Georgia records and hosts the LC-recheck scraper/scheduler (`server/lcRecheck.js`)
+- **Georgia Commons** provides backup listings, exact-version text and session rosters
 - **legis.ga.gov API** — authoritative LC numbers, versions, committees, and meeting calendar
 - `src/api/apiClient.js` — unified data layer over Supabase + OpenAI
 
@@ -215,7 +189,6 @@ See `.env.example` for offline settings. Keep the following provider credentials
 
 ```env
 SUPABASE_ANON_KEY=your_publishable_key
-LEGISCAN_API_KEY=your_legiscan_key
 OPENAI_API_KEY=your_openai_key
 PULSE_AI_ENABLED=false
 VITE_SUPABASE_URL=https://your-project.supabase.co
@@ -225,7 +198,8 @@ VITE_SUPABASE_ANON_KEY=your_supabase_anon_key
 OPENAI_MODEL=gpt-6-luna
 OPENAI_TRANSCRIBE_MODEL=gpt-transcribe
 OPENAI_BASE_URL=https://api.openai.com/v1
-VITE_LEGIS_GA_LEGISCAN_SESSION_ID=optional_legiscan_session_override
+VITE_GEORGIA_AUTO_SYNC=true
+VITE_PULSE_SESSION_ID=optional_archive_session_override
 VITE_LEGIS_GA_SESSION_ID=optional_matching_legis_ga_session_override
 ```
 
@@ -236,7 +210,7 @@ These are **not** `VITE_*` and are only read by the Node host (`server.js` / `se
 ```env
 SUPABASE_URL=https://your-project.supabase.co
 SUPABASE_SERVICE_ROLE_KEY=your_service_role_key
-LEGISCAN_SESSION_ID=your_legiscan_session_id
+PULSE_SESSION_ID=your_archive_session_id
 LEGIS_GA_SESSION_ID=the_matching_legis_ga_session_id
 LC_RECHECK_SECRET=a_long_random_string          # gates POST /api/lc-recheck
 LC_RECHECK_INTERVAL_MS=3600000                  # optional, default 1 hour
@@ -295,24 +269,22 @@ LegisPulse uses a Render Node Web Service. Build with `npm ci && npm run build` 
 
 Add these environment variables in your hosting dashboard:
 
-- `LEGISCAN_API_KEY`
 - `OPENAI_API_KEY` and `PULSE_AI_ENABLED=true` to enable the AI and dictation routes
-- optional `OPENSTATES_API_KEY` and `VITE_OPENSTATES_ENABLED=true`
 - `VITE_SUPABASE_URL`
 - `VITE_SUPABASE_ANON_KEY`
-- optional `VITE_LEGIS_GA_LEGISCAN_SESSION_ID` override
+- optional `VITE_PULSE_SESSION_ID` override
 - optional `VITE_LEGIS_GA_SESSION_ID` override
 - optional `OPENAI_MODEL` and `OPENAI_TRANSCRIBE_MODEL`
 - optional `OPENAI_BASE_URL`
 
 For the LC scraper (Node host only): `SUPABASE_URL`,
-`SUPABASE_SERVICE_ROLE_KEY`, `LEGISCAN_SESSION_ID`,
+`SUPABASE_SERVICE_ROLE_KEY`, `PULSE_SESSION_ID`,
 `LEGIS_GA_SESSION_ID`, `LC_RECHECK_SECRET`, and optional
 `LC_RECHECK_INTERVAL_MS`.
 
 ## Security Warning (Important)
 
-Only publishable configuration may use the `VITE_` prefix. Serve `/api/providers/*` from the authenticated Node backend on the same origin. The staging preview disables all providers. Rotate provider keys that shipped in older browser builds. Render's Node process accepts the old variable names during transition. Explicit server settings take priority, including empty values. Vite limits browser variables to the public settings in `vite.config.js`. Remove all three obsolete provider variables after rotation.
+Only publishable configuration may use the `VITE_` prefix. Serve `/api/providers/*` from the authenticated Node backend on the same origin. The staging preview disables all providers. Rotate provider keys that shipped in older browser builds. Remove the retired legislative provider credentials from the host after deploying the new build. Revocation at the provider remains necessary for credentials exposed by earlier versions.
 
 ## Project Structure (high level)
 
@@ -335,12 +307,12 @@ src/
     bills/
       BillCard.jsx       – bill card with track + add-to-team buttons + LC number
       BillDetailsModal   – bill details + AI analysis + track/team actions
-      BillSyncButton     – Refreshes current/changed LegiScan sessions
+      BillSyncButton     – Refreshes the selected Georgia session
       BillFilters        – filter UI
   services/
-    legiscan.js          – LegiScan API fetch/parsing + Comparison helpers
+    legiscan.js          – Georgia requests and document comparison
     legisGa.js           – legis.ga.gov API (LC versions, committees, meetings)
-    openstates.js        – OpenStates GraphQL helpers (via server proxy)
+
   api/
     apiClient.js         – all data ops (Supabase CRUD + RPC calls + OpenAI + LcTracking)
   lib/

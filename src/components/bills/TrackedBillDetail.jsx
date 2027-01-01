@@ -31,6 +31,8 @@ import {
 } from "lucide-react";
 import { api } from "@/api/apiClient";
 import { fetchBillTextForAI } from "@/services/legiscan";
+import { useBillDocument } from "./useBillDocument";
+import BillRecord from "./BillRecord";
 
 // ── Analysis shape helpers ───────────────────────────────────────────────────
 
@@ -121,7 +123,7 @@ const AnalysisSection = ({ icon: Icon, iconClass, title, children }) => (
 );
 
 export default function TrackedBillDetail({
-  bill,
+  bill: savedBill,
   analysis,
   onSave,
   onBack,
@@ -140,6 +142,7 @@ export default function TrackedBillDetail({
     if (!editing) setForm(saved);
   }, [saved, editing]);
 
+  const {record:bill,provenance,link:pdfLink,label:documentLabel,failed:documentFailed,retry} = useBillDocument(savedBill);
   if (!bill) return null;
 
   const sponsors =
@@ -147,7 +150,6 @@ export default function TrackedBillDetail({
       ? bill.sponsors
       : [bill.sponsor, ...(bill.co_sponsors || [])].filter(Boolean);
   const sponsorsText = sponsors.length ? sponsors.join(", ") : "Unknown";
-  const pdfLink = bill.pdf_url || bill.url || null;
   const lcNumber = bill.lc_number || lcTracking?.current_lc;
 
   const setField = (key, value) =>
@@ -177,7 +179,7 @@ export default function TrackedBillDetail({
     setIsGenerating(true);
     setAiError("");
     try {
-      if (!bill.legiscan_id) {
+      if (!bill.legiscan_id && !bill.bill_number) {
         throw new Error(
           "Bill text is not available for this item, so AI analysis cannot be generated.",
         );
@@ -185,13 +187,13 @@ export default function TrackedBillDetail({
 
       let billText = "";
       try {
-        billText = await fetchBillTextForAI(bill.legiscan_id);
+        billText = await fetchBillTextForAI(bill);
       } catch (err) {
         console.warn("Unable to fetch bill text for AI context", err);
       }
       if (!billText) {
         throw new Error(
-          "Bill text is not available from LegiScan for this bill. AI analysis was not generated.",
+          "Georgia bill text is unavailable. AI analysis was not generated.",
         );
       }
 
@@ -357,12 +359,13 @@ Maintain accuracy and track closely to the bill text. Be detailed but concise.`;
               <Button variant="outline" size="sm" asChild className="gap-2">
                 <a href={pdfLink} target="_blank" rel="noopener noreferrer">
                   <ExternalLink className="w-4 h-4" />
-                  View PDF
+                  {documentLabel}
                 </a>
               </Button>
             )}
           </div>
 
+          {documentFailed && <p role="status" className="text-sm text-amber-900">The current document is unavailable. <button className="underline" onClick={()=>retry()}>Retry</button></p>}
           <h3 className="font-semibold text-slate-900 mt-4">{bill.title}</h3>
 
           <div className="flex items-center gap-2 mt-3 text-sm text-slate-600">
@@ -411,6 +414,8 @@ Maintain accuracy and track closely to the bill text. Be detailed but concise.`;
           )}
         </CardContent>
       </Card>
+
+      <BillRecord bill={bill} provenance={provenance} />
 
       {!generated && !editing && (
         <Card className="border-dashed">

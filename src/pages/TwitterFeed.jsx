@@ -114,8 +114,7 @@ export default function XFeedPage() {
                 </div>
                 <p className="text-slate-600">
                   Posts are matched to this exact legislative session and bill
-                  number. X creates an early alert only; LegiScan and official
-                  legislative records remain authoritative.
+                  number. Georgia’s official records confirm the status of bills mentioned on X.
                 </p>
               </div>
             </div>
@@ -246,8 +245,7 @@ export default function XFeedPage() {
                 tracker and active member of a team containing that bill.
               </li>
               <li>
-                The next LegiScan or official-record sync confirms the actual bill
-                status independently of X.
+                The next refresh checks the bill against Georgia’s official records.
               </li>
             </ul>
           </CardContent>

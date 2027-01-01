@@ -94,6 +94,14 @@ export default function BillFilters({ filters, onFilterChange, billCounts }) {
               <SelectContent>
                 <SelectItem value="all">All Status</SelectItem>
                 <SelectItem value="introduced">Introduced</SelectItem>
+                <SelectItem value="prefiled">Prefiled</SelectItem>
+                <SelectItem value="adopted">Adopted</SelectItem>
+                <SelectItem value="passed_chamber">Passed Chamber</SelectItem>
+                <SelectItem value="awaiting_concurrence">Awaiting Concurrence</SelectItem>
+                <SelectItem value="tabled">Tabled</SelectItem>
+                <SelectItem value="postponed">Postponed</SelectItem>
+                <SelectItem value="reconsideration">Reconsideration</SelectItem>
+                <SelectItem value="withdrawn">Withdrawn</SelectItem>
                 <SelectItem value="in_committee">In Committee</SelectItem>
                 <SelectItem value="passed_first_reading">
                   Passed 1st Reading

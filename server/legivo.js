@@ -1,7 +1,7 @@
 import { Buffer } from "node:buffer";
 import { createClient } from "@supabase/supabase-js";
 import { chatSettings, isLuna, providerSettings } from "./providers.js";
-import { intents, normalizeBill, queryArgs, scopeMatches, specialist, PROMPT_VERSION } from "../src/lib/legivoEvidence.js";
+import { intents, normalizeBill, normalizeEvidence, queryArgs, scopeMatches, specialist, PROMPT_VERSION } from "../src/lib/legivoEvidence.js";
 import {extractLCNumber} from "../src/services/legiscanMapping.js";
 
 const allowed = (obj, keys) => obj && typeof obj === "object" && !Array.isArray(obj) && Object.keys(obj).every(k => keys.includes(k));
@@ -185,7 +185,7 @@ export function buildLegivoHandler({env=providerSettings(process.env),authentica
         (filters.bill&&s.bill!==normalizeBill(filters.bill))||
         (filters.version&&s.kind!=="version")||
         (s.kind==="meeting"&&filters.meeting&&s.meeting!==filters.meeting)))fail(403);
-      const sources=data.sources.filter(s=>s.excerpt && (intent!=="fiscal"||s.anchor?.startsWith("fiscal"))).slice(0,8);
+      const sources=data.sources.filter(s=>s.excerpt && (intent!=="fiscal"||s.anchor?.startsWith("fiscal"))).slice(0,8).map(normalizeEvidence);
       if(!sources.length)fail(422);
       if(intent==="compare"){
         const drafts=sources.filter(s=>s.kind==="version"&&s.anchor?.startsWith("text"));

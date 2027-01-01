@@ -24,14 +24,16 @@ import {
   Pencil,
 } from "lucide-react";
 import { api } from "@/api/apiClient";
+import { useQuery } from "@tanstack/react-query";
 import {
   searchGABills,
   fetchBillTextVersionsForAI,
   fetchNewestBillText,
   findBillInSession,
-  isLegiScanConfigured,
+  fetchGAMaster,
+  searchBillRows,
 } from "@/services/legiscan";
-import { fetchBillVersionsGa, versionChamber } from "@/services/legisGa";
+import { versionChamber } from "@/services/legisGa";
 import { useLegislativeSession } from "@/lib/LegislativeSessionContext";
 
 // ── Chamber / LC helpers ─────────────────────────────────────
@@ -48,27 +50,34 @@ const safeArr = (v) =>
 
 // Match by a unique identifier from the document. A failed extraction can
 // remove any position in the list, including a middle version.
-function mergeGaLcIntoVersions(legiscanNewestFirst, gaOldestFirst) {
+function mergeGaLcIntoVersions(newestFirst, gaOldestFirst) {
   const normalized = (label) => String(label || "").toUpperCase().replace(/\s+/g, "");
-  return (legiscanNewestFirst || []).map((v) => {
+  return (newestFirst || []).map((v) => {
     const matches = (gaOldestFirst || []).filter((ga) => {
+      if (v.doc_id && ga.documentId) return String(v.doc_id) === String(ga.documentId);
       if (v.lc) return normalized(v.lc) === normalized(ga.lc);
       const doc = v.documentKey ?? v.doc;
       return doc != null && doc !== "" && (ga.documentKey ?? ga.key) === doc;
     });
     const ga = matches.length === 1 ? matches[0] : null;
-    return { ...v, lc: ga?.lc || v.lc || null, chamber: ga?.chamber || null, versionName: ga?.name || null };
+    return { ...v, lc: ga?.lc || v.lc || null, chamber: ga?.chamber || v.chamber || null, versionName: ga?.name || v.versionName || null };
   });
 }
 
 // ── Reusable bill search box ─────────────────────────────────
 function BillSearch({ placeholder, sessionId, value, onSelect, onClear }) {
   const [query, setQuery] = useState("");
-  const [results, setResults] = useState([]);
   const [open, setOpen] = useState(false);
-  const [loading, setLoading] = useState(false);
   const boxRef = useRef(null);
-  const debounceRef = useRef(null);
+  const ready = Boolean(sessionId && query.trim().length >= 2 && !value);
+  const {data:catalog,isLoading:loading,error:catalogError,refetch,isPaused} = useQuery({
+    queryKey:["comparisonCatalog","GA",sessionId],
+    queryFn:()=>fetchGAMaster(sessionId),
+    enabled:ready,
+    staleTime:5 * 60 * 1000,
+    retry:false,
+  });
+  const results = ready && catalog ? searchBillRows(catalog.records,query,20) : [];
 
   useEffect(() => {
     function onDocClick(e) {
@@ -78,28 +87,6 @@ function BillSearch({ placeholder, sessionId, value, onSelect, onClear }) {
     return () => document.removeEventListener("mousedown", onDocClick);
   }, []);
 
-  useEffect(() => {
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    const q = query.trim();
-    if (q.length < 2) {
-      setResults([]);
-      return;
-    }
-    debounceRef.current = setTimeout(async () => {
-      setLoading(true);
-      try {
-        const r = await searchGABills(q, sessionId, 20);
-        setResults(r);
-        setOpen(true);
-      } catch (err) {
-        console.warn("bill search failed", err);
-        setResults([]);
-      } finally {
-        setLoading(false);
-      }
-    }, 300);
-    return () => debounceRef.current && clearTimeout(debounceRef.current);
-  }, [query, sessionId]);
 
   if (value) {
     return (
@@ -129,7 +116,7 @@ function BillSearch({ placeholder, sessionId, value, onSelect, onClear }) {
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
         <Input
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => {setQuery(e.target.value);setOpen(true);}}
           onFocus={() => results.length && setOpen(true)}
           placeholder={placeholder || "Search by bill number or keyword…"}
           className="pl-9"
@@ -138,6 +125,10 @@ function BillSearch({ placeholder, sessionId, value, onSelect, onClear }) {
           <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-slate-400" />
         )}
       </div>
+      {ready && catalogError && <p role="alert" className="mt-2 text-sm text-amber-900">Bill search unavailable. <button type="button" className="underline" onClick={()=>refetch()}>Retry</button></p>}
+      {ready && isPaused && <p role="status" className="mt-1 text-sm text-amber-900">Offline. Search will resume when connected.</p>}
+      {ready && catalog?.stale && <p className="mt-1 text-xs text-amber-800">{catalog.reason === "unpublished" ? "Georgia has not published this session." : "Showing stored records. Recent changes may be missing."}</p>}
+      {ready && !loading && !isPaused && !catalog?.stale && !catalogError && !results.length && <p className="mt-1 text-xs text-slate-600">No matching bills in this session.</p>}
       {open && results.length > 0 && (
         <div className="absolute z-20 mt-1 max-h-72 w-full overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-lg">
           {results.map((b) => (
@@ -376,7 +367,6 @@ async function loadLcMap(sessionId, state) {
 //  Page
 // ════════════════════════════════════════════════════════════
 export default function Comparison() {
-  const configured = isLegiScanConfigured();
   const {
     state,
     sessions,
@@ -404,7 +394,7 @@ export default function Comparison() {
     setError("");
     setIsComparing(false);
 
-    if (!configured || !isReady || !currentSessionId) return undefined;
+    if (!isReady || !currentSessionId) return undefined;
 
     loadLcMap(currentSessionId, state).then((nextLcMap) => {
       if (requestId === lcMapRequestRef.current) {
@@ -418,7 +408,7 @@ export default function Comparison() {
       }
       comparisonRequestRef.current += 1;
     };
-  }, [configured, currentSessionId, isReady, state]);
+  }, [currentSessionId, isReady, state]);
 
   const lcFor = useCallback(
     (billNumber) => {
@@ -438,7 +428,7 @@ export default function Comparison() {
       if (originScope !== activeScopeRef.current) return;
       setIsComparing(false);
       setError(
-        "Could not retrieve text for both versions from LegiScan. One of the documents may not have published text yet.",
+        "Could not retrieve text for both versions from Georgia. One of the documents may not have published text yet.",
       );
       return;
     }
@@ -490,15 +480,7 @@ export default function Comparison() {
         </div>
       </div>
 
-      {!configured && (
-        <Card className="border-amber-200 bg-amber-50">
-          <CardContent className="p-4 text-sm text-amber-800">
-            LegiScan is disabled. Ask your administrator to enable bill comparison.
-          </CardContent>
-        </Card>
-      )}
-
-      {configured && (
+      {isReady && (
         <Tabs defaultValue="versions" className="w-full">
           <TabsList className="grid h-auto w-full grid-cols-2 gap-1 sm:h-9 sm:grid-cols-4">
             <TabsTrigger value="versions">Versions</TabsTrigger>
@@ -588,21 +570,12 @@ function VersionsMode({ sessionId, scopeKey, onCompare, busy }) {
     if (!bill) return;
     let cancelled = false;
     setLoadingVersions(true);
-    // Fetch LegiScan text versions (for the diff) and the authoritative
-    // legis.ga.gov LC-labeled versions in parallel, then merge so each
-    // version carries its own LC number + chamber.
-    Promise.all([
-      fetchBillTextVersionsForAI(bill.legiscan_id, 8),
-      api.LcTracking.getLegislationId(bill.bill_number, sessionId)
-        .then((lid) => (lid ? fetchBillVersionsGa(lid) : []))
-        .catch((e) => {
-          console.warn("legis.ga.gov versions failed", e);
-          return [];
-        }),
-    ])
-      .then(([vs, gaVersions]) => {
+    // The Georgia detail adapter includes document IDs and LC metadata.
+    // Compare the matched texts directly, even when a middle PDF is unavailable.
+    fetchBillTextVersionsForAI(bill,8)
+      .then(vs => {
         if (cancelled) return;
-        const merged = mergeGaLcIntoVersions(vs, gaVersions);
+        const merged = mergeGaLcIntoVersions(vs,[]);
         setVersions(merged);
         if (merged.length >= 2) {
           setAIdx("1"); // older of the two newest
@@ -618,8 +591,8 @@ function VersionsMode({ sessionId, scopeKey, onCompare, busy }) {
     };
   }, [bill, sessionId]);
 
-  const versionLabel = (v, i) =>
-    `${v.lc || v.type || "Version"}${v.date ? ` — ${v.date}` : ""}${i === 0 ? " (newest)" : ""}`;
+  const versionLabel = (v) =>
+    `${v.lc || v.type || "Version"}${v.date ? ` — ${v.date}` : ""}${v.newest ? " (newest)" : ""}`;
 
   const handleCompare = () => {
     setLocalError("");
@@ -688,7 +661,7 @@ function VersionsMode({ sessionId, scopeKey, onCompare, busy }) {
                 <SelectContent>
                   {versions.map((v, i) => (
                     <SelectItem key={`a-${i}`} value={String(i)}>
-                      {versionLabel(v, i)}
+                      {versionLabel(v)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -705,7 +678,7 @@ function VersionsMode({ sessionId, scopeKey, onCompare, busy }) {
                 <SelectContent>
                   {versions.map((v, i) => (
                     <SelectItem key={`b-${i}`} value={String(i)}>
-                      {versionLabel(v, i)}
+                      {versionLabel(v)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -745,19 +718,19 @@ function TwoBillsMode({ sessionId, scopeKey, lcFor, onCompare, busy }) {
     setLoading(true);
     try {
       const [tA, tB] = await Promise.all([
-        fetchNewestBillText(billA.legiscan_id),
-        fetchNewestBillText(billB.legiscan_id),
+        fetchNewestBillText(billA),
+        fetchNewestBillText(billB),
       ]);
       const sideA = {
         label: `${billA.bill_number} — ${tA?.type || "Latest"}`,
-        lc: lcFor(billA.bill_number)?.current_lc || null,
+        lc: tA?.lc || lcFor(billA.bill_number)?.current_lc || null,
         chamber: originChamberFromNumber(billA.bill_number),
         date: tA?.date,
         text: tA?.text,
       };
       const sideB = {
         label: `${billB.bill_number} — ${tB?.type || "Latest"}`,
-        lc: lcFor(billB.bill_number)?.current_lc || null,
+        lc: tB?.lc || lcFor(billB.bill_number)?.current_lc || null,
         chamber: originChamberFromNumber(billB.bill_number),
         date: tB?.date,
         text: tB?.text,
@@ -858,22 +831,22 @@ function AcrossYearsMode({ sessions, scopeKey, onCompare, busy }) {
         return;
       }
       const [tA, tB] = await Promise.all([
-        fetchNewestBillText(foundA.legiscan_id),
-        fetchNewestBillText(foundB.legiscan_id),
+        fetchNewestBillText(foundA),
+        fetchNewestBillText(foundB),
       ]);
       const sA = sessions.find((s) => String(s.session_id) === sessionA);
       const sB = sessions.find((s) => String(s.session_id) === sessionB);
       const origin = originChamberFromNumber(num);
       const sideA = {
         label: `${foundA.bill_number} — ${sA?.year_start || "year A"}`,
-        lc: null,
+        lc: tA?.lc || null,
         chamber: origin,
         date: tA?.date,
         text: tA?.text,
       };
       const sideB = {
         label: `${foundB.bill_number} — ${sB?.year_start || "year B"}`,
-        lc: null,
+        lc: tB?.lc || null,
         chamber: origin,
         date: tB?.date,
         text: tB?.text,
@@ -1013,8 +986,8 @@ function ByTopicMode({ sessionId, scopeKey, lcFor, onCompare, busy }) {
     setLoading(true);
     try {
       const [tA, tB] = await Promise.all([
-        fetchNewestBillText(picked[0].legiscan_id),
-        fetchNewestBillText(picked[1].legiscan_id),
+        fetchNewestBillText(picked[0]),
+        fetchNewestBillText(picked[1]),
       ]);
       const sideA = {
         label: `${picked[0].bill_number} — ${tA?.type || "Latest"}`,

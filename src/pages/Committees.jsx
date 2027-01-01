@@ -23,6 +23,9 @@ import {
   meetingWorkspaceUrl,
 } from "@/services/meetingWorkflow";
 import { api } from "@/api/apiClient";
+import { billSourceLink, officialBillLink } from "@/services/legiscan";
+import { useBillDocument, useBillPreviews } from "@/components/bills/useBillDocument";
+import BillRecord from "@/components/bills/BillRecord";
 import { useLegislativeSession } from "@/lib/LegislativeSessionContext";
 import {
   Building2,
@@ -272,7 +275,7 @@ export default function CommitteesPage() {
   });
 
   // ── Fetch bills for the selected committee ──
-  const { data: sessionBills = [], isLoading: loadingBills } = useQuery({
+  const { data: storedBills = [], isLoading: loadingBills } = useQuery({
     queryKey: ["bills", state, selectedSessionId],
     queryFn: () => api.entities.Bill.list(selectedSessionId, undefined, state),
     enabled: isReady,
@@ -299,6 +302,114 @@ export default function CommitteesPage() {
       Boolean(selectedCommittee?.id),
     staleTime: 5 * 60 * 1000,
   });
+
+  // ── Bill-tracking queries (My Bills / Team Bills) ──
+  const { data: personalTrackedBills = [] } = useQuery({
+    queryKey: ["trackedBills", state, selectedSessionId],
+    queryFn: () => api.entities.TrackedBill.getNumbers(selectedSessionId, state),
+    enabled: isReady,
+  });
+
+  const { data: allTeamData } = useQuery({
+    queryKey: ["allTeams"],
+    queryFn: () =>
+      api.entities.Team.getAll().catch(() => ({
+        teams: [],
+        __pendingInvites: [],
+      })),
+  });
+  const allTeams = allTeamData?.teams ?? [];
+
+  useEffect(() => {
+    if (allTeams.length > 0 && !selectedTeamId) {
+      setSelectedTeamId(allTeams[0].id);
+    }
+  }, [allTeams, selectedTeamId]);
+
+  const { data: selectedTeamBillNumbers = [] } = useQuery({
+    queryKey: ["teamBills", selectedTeamId, state, selectedSessionId],
+    queryFn: () =>
+      api.entities.Team.getBillNumbers(
+        selectedTeamId,
+        selectedSessionId,
+        state,
+      ),
+    enabled: isReady && !!selectedTeamId,
+    staleTime: 0,
+  });
+
+  const allTeamBillQueries = useQueries({
+    queries: allTeams.map((t) => ({
+      queryKey: ["teamBills", t.id, state, selectedSessionId],
+      queryFn: () =>
+        api.entities.Team.getBillNumbers(t.id, selectedSessionId, state),
+      enabled: isReady,
+      staleTime: 0,
+    })),
+  });
+  const allTeamsBillNumbers = useMemo(() => {
+    const combined = [];
+    allTeamBillQueries.forEach((q) => {
+      if (q.data) combined.push(...q.data);
+    });
+    return combined;
+  }, [allTeamBillQueries]);
+
+  const teamBillMap = useMemo(
+    () =>
+      Object.fromEntries(
+        allTeams.map((team, index) => [
+          team.id,
+          allTeamBillQueries[index]?.data ?? [],
+        ]),
+      ),
+    [allTeamBillQueries, allTeams],
+  );
+
+  // If the official feed is missing, check only tracked bills and the
+  // requested number. Opening a bill uses the same session-scoped query.
+  const needsHistory = Boolean(isReady && chamberCode && !loadingProviderSession && (
+    !hasProviderSession || directoryError || officialCommitteeBillsError ||
+    selectedCommittee?.source === "session-bills" ||
+    (!loadingLiveCommittees && !liveCommittees.length) ||
+    (selectedCommittee && !loadingOfficialCommitteeBills && !officialCommitteeBills.length)
+  ));
+  const [lookupNumber,setLookupNumber] = useState("");
+  useEffect(()=>setLookupNumber(""),[selectedSessionId,chamberCode]);
+  useEffect(()=>{
+    if (!selectedCommittee || !needsHistory) return;
+    const timer = setTimeout(()=>setLookupNumber(searchQuery), 400);
+    return ()=>clearTimeout(timer);
+  }, [selectedCommittee,needsHistory,searchQuery,selectedSessionId]);
+  const historyPriority = trackingFilter === "my" ? personalTrackedBills
+    : trackingFilter === "team" ? selectedTeamBillNumbers
+    : trackingFilter === "allTeams" ? allTeamsBillNumbers
+    : [...personalTrackedBills,...allTeamsBillNumbers];
+  const {records:sessionBills,loading:checkingHistory,failed:historyFailed} =
+    useBillPreviews(storedBills,needsHistory ? historyPriority : [],needsHistory ? lookupNumber : "");
+  const historyNotice = needsHistory && (
+    <div className="mb-4 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
+      <p>Coverage may be incomplete. We use saved assignments and check history for up to six tracked bills.</p>
+      {selectedCommittee ? (
+        <p>Search for an exact bill number in All Bills to check an earlier assignment.</p>
+      ) : (
+        <form className="mt-2 flex flex-wrap gap-2" onSubmit={event=>{
+          event.preventDefault();
+          setLookupNumber(String(new FormData(event.currentTarget).get("number") || ""));
+        }}>
+          <Input aria-label="Bill number for committee history" name="number" className="h-9 max-w-44 bg-white" placeholder="HB 123" required />
+          <Button type="submit" size="sm" variant="outline">Check bill history</Button>
+        </form>
+      )}
+      {checkingHistory && <p role="status">Checking bill history…</p>}
+      {historyFailed && <p role="status">Some bill histories could not be verified. Showing the available records.</p>}
+      {!selectedCommittee && lookupNumber && !checkingHistory && !historyFailed && (
+        <p role="status">{sessionBills.some(b=>normalizeBillId(b.bill_number) === normalizeBillId(lookupNumber) && b.history?.length)
+          ? "Checked " + lookupNumber + ". Any committee names found for this chamber are included below."
+          : "No history found for this bill in the selected session."}</p>
+      )}
+    </div>
+  );
 
   const derivedCommittees = useMemo(() => {
     if (!chamberCode) return [];
@@ -442,7 +553,11 @@ export default function CommitteesPage() {
           ),
       );
 
-      if (!currentMatches && committeeActions.length === 0) return [];
+      const listedById = selectedCommittee.source === "legis-ga" &&
+        Array.isArray(bill.committees) && bill.committees.some(c=>
+          String(c?.committee_id) === String(selectedCommittee.id)
+        );
+      if (!currentMatches && !listedById && committeeActions.length === 0) return [];
 
       return [{
         id: bill.id,
@@ -457,7 +572,7 @@ export default function CommitteesPage() {
         isCurrentlyAssigned: currentMatches,
         latest_action: bill.last_action,
         latest_action_date: bill.last_action_date,
-        openstates_url: bill.url || bill.state_link,
+        source_url: billSourceLink(bill),
         sponsors: (bill.sponsors || []).map((sponsor) =>
           typeof sponsor === "string" ? { name: sponsor } : sponsor,
         ),
@@ -504,8 +619,7 @@ export default function CommitteesPage() {
         latest_action: local?.last_action || officialBill.latest_action,
         latest_action_date:
           local?.last_action_date || officialBill.latest_action_date,
-        openstates_url:
-          officialBill.openstates_url || local?.url || local?.state_link,
+        source_url: officialBillLink(officialBill.openstates_url) || billSourceLink(local),
         sponsors:
           officialBill.sponsors?.length > 0
             ? officialBill.sponsors
@@ -536,69 +650,6 @@ export default function CommitteesPage() {
     selectedCommittee?.source,
     sessionBills,
   ]);
-
-  // ── Bill-tracking queries (My Bills / Team Bills) ──
-  const { data: personalTrackedBills = [] } = useQuery({
-    queryKey: ["trackedBills", state, selectedSessionId],
-    queryFn: () => api.entities.TrackedBill.getNumbers(selectedSessionId, state),
-    enabled: isReady,
-  });
-
-  const { data: allTeamData } = useQuery({
-    queryKey: ["allTeams"],
-    queryFn: () =>
-      api.entities.Team.getAll().catch(() => ({
-        teams: [],
-        __pendingInvites: [],
-      })),
-  });
-  const allTeams = allTeamData?.teams ?? [];
-
-  useEffect(() => {
-    if (allTeams.length > 0 && !selectedTeamId) {
-      setSelectedTeamId(allTeams[0].id);
-    }
-  }, [allTeams, selectedTeamId]);
-
-  const { data: selectedTeamBillNumbers = [] } = useQuery({
-    queryKey: ["teamBills", selectedTeamId, state, selectedSessionId],
-    queryFn: () =>
-      api.entities.Team.getBillNumbers(
-        selectedTeamId,
-        selectedSessionId,
-        state,
-      ),
-    enabled: isReady && !!selectedTeamId,
-    staleTime: 0,
-  });
-
-  const allTeamBillQueries = useQueries({
-    queries: allTeams.map((t) => ({
-      queryKey: ["teamBills", t.id, state, selectedSessionId],
-      queryFn: () =>
-        api.entities.Team.getBillNumbers(t.id, selectedSessionId, state),
-      enabled: isReady,
-      staleTime: 0,
-    })),
-  });
-  const allTeamsBillNumbers = useMemo(() => {
-    const combined = [];
-    allTeamBillQueries.forEach((q) => {
-      if (q.data) combined.push(...q.data);
-    });
-    return combined;
-  }, [allTeamBillQueries]);
-
-  const teamBillMap = useMemo(
-    () =>
-      Object.fromEntries(
-        allTeams.map((team, index) => [
-          team.id,
-          allTeamBillQueries[index]?.data ?? [],
-        ]),
-      ),
-    [allTeamBillQueries, allTeams],
-  );
 
   const { data: lcTrackingMap = {} } = useQuery({
     queryKey: ["lcTracking", state, selectedSessionId],
@@ -772,7 +823,7 @@ export default function CommitteesPage() {
     const q = searchQuery.toLowerCase();
     return displayedBills.filter(
       (b) =>
-        b.identifier.toLowerCase().includes(q) ||
+        b.identifier.toLowerCase().replace(/\s/g,"").includes(q.replace(/\s/g,"")) ||
         b.title.toLowerCase().includes(q) ||
         b.abstract.toLowerCase().includes(q),
     );
@@ -905,6 +956,7 @@ export default function CommitteesPage() {
             Official directory unavailable. Showing available committee names from session bills.
             <button type="button" className="ml-2 underline" onClick={()=>retryDirectory()}>Retry</button>
           </p>}
+          {historyNotice}
           {loadingCommittees ? (
             <div className="flex items-center justify-center py-20">
               <Loader2 className="w-6 h-6 text-slate-400 animate-spin" />
@@ -923,8 +975,8 @@ export default function CommitteesPage() {
                   key={c.id}
                   onClick={() => {
                     setSelectedCommittee(c);
-                    setBillTab("current");
-                    setSearchQuery("");
+                    setBillTab(lookupNumber ? "all" : "current");
+                    setSearchQuery(lookupNumber);
                     setTrackingFilter("all");
                   }}
                   className={`w-full flex items-center justify-between p-4 rounded-xl border bg-white hover:bg-slate-50 transition-all text-left group ${assignedCommitteeIds.has(String(c.id)) ? "border-amber-300 ring-1 ring-amber-200" : "border-slate-200 hover:border-slate-300"}`}
@@ -1105,6 +1157,7 @@ export default function CommitteesPage() {
           )}
         </Card>
 
+        {historyNotice}
         {officialCommitteeBillsError && (
           <div className="mb-6 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">
             The official bill list could not be loaded. Locally synced committee
@@ -1372,9 +1425,9 @@ function BillRow({ bill, onViewDetails }) {
                 View Details
               </Button>
             )}
-            {bill.openstates_url && (
+            {bill.source_url && (
               <a
-                href={bill.openstates_url}
+                href={bill.source_url}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-blue-500 hover:text-blue-700"
@@ -1389,59 +1442,64 @@ function BillRow({ bill, onViewDetails }) {
 
         {/* Expanded details */}
         {expanded && (
-          <div className="mt-4 pt-3 border-t border-slate-100 space-y-3">
-            {bill.abstract && (
-              <div>
-                <h4 className="text-xs font-semibold text-slate-500 uppercase mb-1">
-                  Summary
-                </h4>
-                <p className="text-sm text-slate-600">{bill.abstract}</p>
-              </div>
-            )}
-
-            {bill.sponsors.length > 0 && (
-              <div>
-                <h4 className="text-xs font-semibold text-slate-500 uppercase mb-1">
-                  Sponsors
-                </h4>
-                <div className="flex flex-wrap gap-1.5">
-                  {bill.sponsors.map((s, i) => (
-                    <Badge
-                      key={i}
-                      variant="outline"
-                      className="text-xs bg-slate-50"
-                    >
-                      {s.name}
-                      {s.party && (
-                        <span className="text-slate-400 ml-1">({s.party})</span>
-                      )}
-                    </Badge>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {bill.committeeActions.length > 0 && (
-              <div>
-                <h4 className="text-xs font-semibold text-slate-500 uppercase mb-1">
-                  Committee Actions
-                </h4>
-                <div className="space-y-1.5 max-h-[200px] overflow-y-auto">
-                  {bill.committeeActions.map((a, i) => (
-                    <div key={i} className="flex items-start gap-2 text-xs">
-                      <span className="text-slate-400 shrink-0 w-20">
-                        {a.date}
-                      </span>
-                      <span className="text-slate-600">{a.description}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
+          <ExpandedBill bill={bill} />
         )}
       </div>
     </Card>
+  );
+}
+
+// Mount only for expanded rows. A committee can include a public bill that
+// hasn't been saved in this workspace yet. Resolve it by session and number.
+function ExpandedBill({bill}) {
+  const {record,provenance,loading,failed,retry} = useBillDocument(
+    bill.sourceBill || {bill_number:bill.identifier}
+  );
+  const abstract = bill.abstract || record?.description;
+  const sponsors = record?.sponsors?.length ? record.sponsors.map(s =>
+    typeof s === "string" ? bill.sponsors?.find(existing=>existing.name === s) || {name:s} : s
+  ) : bill.sponsors || [];
+
+  return (
+    <div className="mt-4 pt-3 border-t border-slate-100 space-y-3" onClick={event=>event.stopPropagation()}>
+      {abstract && (
+        <div>
+          <h4 className="text-xs font-semibold text-slate-500 uppercase mb-1">Summary</h4>
+          <p className="text-sm text-slate-600">{abstract}</p>
+        </div>
+      )}
+      {sponsors.length > 0 && (
+        <div>
+          <h4 className="text-xs font-semibold text-slate-500 uppercase mb-1">Sponsors</h4>
+          <div className="flex flex-wrap gap-1.5">
+            {sponsors.map((s,i)=>(
+              <Badge key={i} variant="outline" className="text-xs bg-slate-50">
+                {s.name}
+                {s.party && <span className="text-slate-400 ml-1">({s.party})</span>}
+              </Badge>
+            ))}
+          </div>
+        </div>
+      )}
+      {bill.committeeActions.length > 0 && (
+        <div>
+          <h4 className="text-xs font-semibold text-slate-500 uppercase mb-1">Committee Actions</h4>
+          <div className="space-y-1.5 max-h-[200px] overflow-y-auto">
+            {bill.committeeActions.map((a,i)=>(
+              <div key={i} className="flex items-start gap-2 text-xs">
+                <span className="text-slate-400 shrink-0 w-20">{a.date}</span>
+                <span className="text-slate-600">{a.description}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+      {loading && <p role="status" className="text-xs text-slate-500">Checking Georgia bill record…</p>}
+      {failed && <p role="status" className="text-xs text-amber-800">
+        The latest bill record is unavailable. <button className="underline" type="button" onClick={()=>retry()}>Retry</button>
+      </p>}
+      <BillRecord bill={record} provenance={provenance} />
+    </div>
   );
 }
 
@@ -1462,7 +1520,7 @@ function CommitteeInfoCard({ details, loading, chamberColor, sessionOnly }) {
   if (sessionOnly) {
     return (
       <Card className="p-4 mb-6 text-xs text-slate-500">
-        Committee bills are scoped to the selected LegiScan session. Historical
+        Committee bills are scoped to the selected legislative session. Historical
         roster and contact details are not inferred from the current Georgia
         legislature directory.
       </Card>

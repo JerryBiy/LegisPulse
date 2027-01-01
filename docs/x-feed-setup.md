@@ -16,7 +16,7 @@ then add these server-side environment variables:
 ```text
 X_BEARER_TOKEN=your-app-only-bearer-token
 X_MONITORED_HANDLES=GAHouseHub,GASenatePress
-X_LEGISCAN_SESSION_IDS=your-current-legiscan-session-id
+X_PULSE_SESSION_IDS=your-current-archive-session-id
 X_SYNC_INTERVAL_MS=60000
 X_SYNC_SECRET=an-optional-manual-trigger-secret
 ```
@@ -24,9 +24,9 @@ X_SYNC_SECRET=an-optional-manual-trigger-secret
 `X_BEARER_TOKEN` and `SUPABASE_SERVICE_ROLE_KEY` must never use a `VITE_`
 prefix. They are server secrets.
 
-When `X_LEGISCAN_SESSION_IDS` is blank, the collector uses the existing
-`LEGISCAN_SESSION_ID`. If regular and special sessions are both active, list
-both verified LegiScan IDs or deploy with the currently active one. Posts that
+When `X_PULSE_SESSION_IDS` is blank, the collector uses the existing
+`PULSE_SESSION_ID`. If regular and special sessions are both active, list
+both verified archive IDs or deploy with the currently active one. Posts that
 cannot be assigned safely are stored in `x_unmatched_posts` for retry instead
 of being guessed into a session.
 

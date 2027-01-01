@@ -20,7 +20,7 @@
 // ── Efficiency ───────────────────────────────────────────────────
 // Fetching a detail page for ~5,500 bills every run would be slow, so
 // the job is incremental:
-//   • Enumeration (Search) is cheap (~55 calls) and runs every time to
+//   • The shared Georgia session listing is checked on each run to
 //     pick up new bills and status changes.
 //   • A bill's version list only changes when its status advances, so
 //     we store each bill's `status_date` and only re-fetch the detail
@@ -33,13 +33,14 @@
 // ── Environment variables ────────────────────────────────────────
 //   SUPABASE_URL                - required (project URL)
 //   SUPABASE_SERVICE_ROLE_KEY   - required (service-role key, writes)
-//   LEGISCAN_SESSION_ID         - required LegiScan session_id
+//   PULSE_SESSION_ID            - required archive session_id
 //   LEGIS_GA_SESSION_ID         - required matching legis.ga.gov session id
 //   LC_RECHECK_SECRET           - optional shared secret for the HTTP
 //                                 trigger (header x-recheck-secret)
 //   LC_RECHECK_INTERVAL_MS      — optional scheduler interval (ms)
 
 import dns from "node:dns";
+import { readBillPages } from "../src/services/archivePages.js";
 import { webcrypto as crypto } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 
@@ -57,10 +58,6 @@ const OBSCURE_KEY = "jVEXFFwSu36BwwcP83xYgxLAhLYmKk";
 const TOKEN_SALT = "QFpCwKfd7f";
 const TOKEN_CONST = "letvarconst";
 
-const CHAMBER_SHORT = { 1: "H", 2: "S", 3: "J" };
-const DOC_SHORT = { 1: "B", 2: "R" };
-
-const SEARCH_PAGE_SIZE = 100;
 const DETAIL_CONCURRENCY = 8;
 const FLUSH_EVERY = 250;
 
@@ -78,12 +75,13 @@ function extractLcFromName(name) {
 }
 
 /** Newest version (highest versionNumber) whose name carries an LC token. */
-function currentLcFromVersions(versions) {
+export function currentLcFromVersions(versions) {
   if (!Array.isArray(versions) || versions.length === 0) return null;
   const sorted = [...versions].sort(
-    (a, b) => (b?.versionNumber ?? 0) - (a?.versionNumber ?? 0),
+    (a, b) => Number(b?.isCurrent===true) - Number(a?.isCurrent===true) || (b?.versionNumber ?? 0) - (a?.versionNumber ?? 0),
   );
   for (const v of sorted) {
+    if (/\bamend(?:ment)?\b|\blocal ad\b|\bfiscal note\b/i.test(v?.name || "")) continue;
     const lc = extractLcFromName(String(v?.name ?? ""));
     if (lc) return lc;
   }
@@ -107,6 +105,7 @@ async function fetchToken() {
   const key = await sha512Hex(TOKEN_SALT + OBSCURE_KEY + TOKEN_CONST + ms);
   const res = await fetch(
     `${LEGIS_GA_BASE}/authentication/token?key=${key}&ms=${ms}`,
+    {redirect:"error", signal:AbortSignal.timeout(10000)},
   );
   if (!res.ok) throw new Error(`legis token request failed: ${res.status}`);
   const raw = await res.text();
@@ -120,13 +119,15 @@ async function getToken() {
   return fetchToken();
 }
 
-async function legisGaFetch(
+export async function legisGaFetch(
   path,
   { method = "GET", body, retry = true } = {},
 ) {
   const token = await getToken();
   const res = await fetch(`${LEGIS_GA_BASE}${path}`, {
     method,
+    redirect:"error",
+    signal:AbortSignal.timeout(15000),
     headers: {
       Authorization: `Bearer ${token}`,
       ...(body ? { "Content-Type": "application/json" } : {}),
@@ -139,10 +140,7 @@ async function legisGaFetch(
     return legisGaFetch(path, { method, body, retry: false });
   }
   if (!res.ok) {
-    const text = await res.text().catch(() => "");
-    throw new Error(
-      `legis.ga.gov ${method} ${path} ${res.status} ${text.slice(0, 120)}`,
-    );
+    throw Object.assign(new Error(`legis.ga.gov ${method} ${path} ${res.status}`), {sourceStatus:res.status});
   }
   if (res.status === 204) return null;
   return res.json();
@@ -157,11 +155,11 @@ async function getCurrentGaSessionId() {
 }
 
 /**
- * This LegiScan session id scopes database rows only. It is not the unrelated
+ * This LegisPulse session id scopes database rows only. It is not the unrelated
  * legis.ga.gov sessionId consumed by the scraper endpoints below.
  */
-function getConfiguredLegiscanSessionId() {
-  const raw = String(process.env.LEGISCAN_SESSION_ID ?? "").trim();
+function getConfiguredArchiveSessionId() {
+  const raw = String(process.env.PULSE_SESSION_ID ?? process.env.LEGISCAN_SESSION_ID ?? "").trim();
   if (!/^\d+$/.test(raw)) return null;
   const sessionId = Number(raw);
   return Number.isSafeInteger(sessionId) && sessionId > 0 ? sessionId : null;
@@ -174,46 +172,10 @@ function getConfiguredGaSessionId() {
   return Number.isSafeInteger(sessionId) && sessionId > 0 ? sessionId : null;
 }
 
-function buildBillNumber(b) {
-  const chamber = CHAMBER_SHORT[b?.chamberType];
-  const doc = DOC_SHORT[b?.documentType];
-  const num = b?.number;
-  if (!chamber || !doc || num == null) return null;
-  const suffix = b?.suffix ? String(b.suffix).trim() : "";
-  return `${chamber}${doc}${num}${suffix}`.toUpperCase();
-}
-
-async function enumerateAllBills(gaSessionId) {
-  const out = [];
-  let page = 0;
-  let total = Infinity;
-  while (page * SEARCH_PAGE_SIZE < total && page < 300) {
-    const data = await legisGaFetch(
-      `/Legislation/Search/${SEARCH_PAGE_SIZE}/${page}`,
-      { method: "POST", body: { sessionId: gaSessionId } },
-    );
-    const results = data?.results ?? [];
-    if (typeof data?.resultCount === "number") total = data.resultCount;
-    for (const r of results) {
-      const bill_number = buildBillNumber(r);
-      if (!bill_number || !r?.legislationId) continue;
-      out.push({
-        bill_number,
-        legislation_id: r.legislationId,
-        status_date: String(r?.statusDate ?? ""),
-      });
-    }
-    if (results.length < SEARCH_PAGE_SIZE) break;
-    page += 1;
-  }
-  // De-dupe by bill_number (keep first seen).
-  const seen = new Map();
-  for (const r of out) if (!seen.has(r.bill_number)) seen.set(r.bill_number, r);
-  return [...seen.values()];
-}
-
-async function fetchCurrentLc(legislationId) {
-  const data = await legisGaFetch(`/legislation/Detail/${legislationId}`);
+async function fetchCurrentLc(bill) {
+  const data = await legisGaFetch("/legislation/Detail/" + bill.legislation_id);
+  if (Number(data?.id)!==bill.legislation_id || Number(data?.session?.id)!==bill.ga_session_id ||
+      data?.session?.library!==bill.ga_library) throw Error("Mismatched Georgia document");
   return currentLcFromVersions(data?.versions ?? []);
 }
 
@@ -228,11 +190,11 @@ let running = false;
  * @returns {Promise<object>} summary
  */
 export async function runLcRecheck({ budgetMs = 0 } = {}) {
-  const legiscanSessionId = getConfiguredLegiscanSessionId();
+  const archiveSessionId = getConfiguredArchiveSessionId();
   const configuredGaSessionId = getConfiguredGaSessionId();
-  if (!legiscanSessionId || !configuredGaSessionId) {
+  if (!archiveSessionId || !configuredGaSessionId) {
     const reason =
-      "LEGISCAN_SESSION_ID and LEGIS_GA_SESSION_ID must define an explicit provider-session mapping";
+      "PULSE_SESSION_ID and LEGIS_GA_SESSION_ID must define an explicit provider-session mapping";
     console.warn(`[lc-recheck] skipped: ${reason}`);
     return { skipped: true, reason, state: LEGISLATIVE_STATE };
   }
@@ -255,7 +217,7 @@ export async function runLcRecheck({ budgetMs = 0 } = {}) {
 
   try {
     // 1. Resolve the independent legis.ga.gov source session and enumerate it.
-    // `legiscanSessionId` is deliberately never passed to this source API.
+    // `archiveSessionId` is deliberately never passed to this source API.
     const gaSessionId = await getCurrentGaSessionId();
     if (!gaSessionId) {
       throw new Error("could not resolve current legis.ga.gov sessionId");
@@ -267,22 +229,30 @@ export async function runLcRecheck({ budgetMs = 0 } = {}) {
     }
     console.log(
       `[lc-recheck] DB scope state=${LEGISLATIVE_STATE} ` +
-        `LegiScan session_id=${legiscanSessionId}; ` +
+        `LegisPulse session_id=${archiveSessionId}; ` +
         `source legis.ga.gov sessionId=${gaSessionId}`,
     );
-    const allBills = await enumerateAllBills(gaSessionId);
+    // Import at job time to reuse the same validated session index as the web
+    // service. This worker provides the official HTTP client to that index.
+    const {loadGeorgiaArchive}=await import("./archive.js");
+    const snapshot=await loadGeorgiaArchive({client:supabase,sessionId:archiveSessionId});
+    if (snapshot.stale || snapshot.source!=="georgia" || snapshot.archiveOnly ||
+        snapshot.records.some(b=>b.ga_session_id!==configuredGaSessionId)) {
+      throw Error("Current session identity unavailable");
+    }
+    const allBills=snapshot.records.map(b=>({
+      bill_number:b.bill_number, legislation_id:b.ga_legislation_id,
+      ga_session_id:b.ga_session_id, ga_library:b.ga_library, status_date:b.last_action_date
+    }));
 
-    // 2. Load existing history to compute the incremental work set.
-    const { data: existingRows, error: histErr } = await supabase
-      .from("bill_lc_history")
-      .select(
-        "bill_number, current_lc, previous_lc, lc_changed_at, status_date",
-      )
-      .eq("state", LEGISLATIVE_STATE)
-      .eq("session_id", legiscanSessionId);
-    if (histErr) throw new Error(`history read failed: ${histErr.message}`);
+    // Include the whole history, even for sessions over the PostgREST row cap.
+    const existingRows=await readBillPages((from,to,first)=>supabase.from("bill_lc_history")
+      .select("id:bill_number,state,session_id,current_lc,previous_lc,lc_changed_at,status_date",
+        first?{count:"exact"}:{})
+      .eq("state",LEGISLATIVE_STATE).eq("session_id",archiveSessionId)
+      .order("bill_number").range(from,to),LEGISLATIVE_STATE,archiveSessionId);
     const existingMap = new Map();
-    for (const r of existingRows ?? []) existingMap.set(r.bill_number, r);
+    for (const r of existingRows ?? []) existingMap.set(r.id, r);
 
     // A bill needs a detail fetch when it is new, has never resolved an
     // LC, or its status date advanced since we last looked.
@@ -321,7 +291,7 @@ export async function runLcRecheck({ budgetMs = 0 } = {}) {
       const chunk = workSet.slice(i, i + DETAIL_CONCURRENCY);
       const results = await Promise.allSettled(
         chunk.map((b) =>
-          fetchCurrentLc(b.legislation_id).then((lc) => ({ b, lc })),
+          fetchCurrentLc(b).then((lc) => ({ b, lc })),
         ),
       );
       for (const r of results) {
@@ -336,7 +306,7 @@ export async function runLcRecheck({ budgetMs = 0 } = {}) {
         const isChange = oldLc !== null && newLc !== null && oldLc !== newLc;
         pending.push({
           state: LEGISLATIVE_STATE,
-          session_id: legiscanSessionId,
+          session_id: archiveSessionId,
           bill_number: b.bill_number,
           legislation_id: b.legislation_id,
           status_date: b.status_date,
@@ -364,7 +334,7 @@ export async function runLcRecheck({ budgetMs = 0 } = {}) {
         .from("bills")
         .update({ lc_number: c.current_lc })
         .eq("state", LEGISLATIVE_STATE)
-        .eq("session_id", legiscanSessionId)
+        .eq("session_id", archiveSessionId)
         .eq("bill_number", c.bill_number);
       if (mirrorError) {
         throw new Error(
@@ -375,7 +345,7 @@ export async function runLcRecheck({ budgetMs = 0 } = {}) {
 
     const summary = {
       state: LEGISLATIVE_STATE,
-      legiscanSessionId,
+      archiveSessionId,
       gaSessionId,
       totalBills: allBills.length,
       work: workSet.length,
@@ -389,7 +359,7 @@ export async function runLcRecheck({ budgetMs = 0 } = {}) {
     };
     console.log(
       `[lc-recheck] state=${summary.state} ` +
-        `LegiScanSession=${summary.legiscanSessionId} ` +
+        `ArchiveSession=${summary.archiveSessionId} ` +
         `gaSession=${summary.gaSessionId} total=${summary.totalBills} ` +
         `work=${summary.work} ` +
         `processed=${summary.processed} resolved=${summary.resolved} ` +
@@ -408,12 +378,12 @@ export async function runLcRecheck({ budgetMs = 0 } = {}) {
  * credentials are missing so local/dev servers don't crash.
  */
 export function startLcRecheckScheduler() {
-  const legiscanSessionId = getConfiguredLegiscanSessionId();
+  const archiveSessionId = getConfiguredArchiveSessionId();
   const configuredGaSessionId = getConfiguredGaSessionId();
-  if (!legiscanSessionId || !configuredGaSessionId) {
+  if (!archiveSessionId || !configuredGaSessionId) {
     console.log(
       "[lc-recheck] scheduler disabled " +
-        "(LEGISCAN_SESSION_ID and LEGIS_GA_SESSION_ID must be mapped)",
+        "(PULSE_SESSION_ID and LEGIS_GA_SESSION_ID must be mapped)",
     );
     return;
   }
@@ -432,7 +402,7 @@ export function startLcRecheckScheduler() {
   setInterval(tick, interval);
   console.log(
     `[lc-recheck] scheduler started for ${LEGISLATIVE_STATE} ` +
-      `LegiScan session_id=${legiscanSessionId} ` +
+      `LegisPulse session_id=${archiveSessionId} ` +
       `legis.ga.gov sessionId=${configuredGaSessionId} (every ${interval}ms)`,
   );
 }

@@ -4,7 +4,6 @@ import React, {
   useMemo,
   useCallback,
   useEffect,
-  useRef,
 } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/apiClient";
@@ -51,7 +50,8 @@ import {
 import BillCard from "../components/bills/BillCard";
 import TrackedBillDetail from "../components/bills/TrackedBillDetail";
 import { useResizableHeight, ResizeHandle } from "@/hooks/use-resizable-height";
-import { fetchBillSponsors } from "@/services/legiscan";
+import { billSourceLink } from "@/services/legiscan";
+import { useBillPreviews } from "@/components/bills/useBillDocument";
 import { useLegislativeSession } from "@/lib/LegislativeSessionContext";
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -255,105 +255,19 @@ export default function TrackedBills() {
     [mergedBills, effectiveTrackedBillNumbers],
   );
 
-  // ── Background sponsor enrichment ──────────────────────────────────────────
-  // Bills cached in the DB can be missing sponsor data (shows "Unknown" until
-  // the detail modal is opened). Resolve sponsors for visible tracked bills in
-  // the background. Results are kept in a local map keyed by bill_number so the
-  // overlay works even for team-shared bills (whose rows belong to a teammate
-  // and therefore can't be written back through our own RLS-scoped update).
-  const [resolvedSponsors, setResolvedSponsors] = useState({});
-  const sponsorFetchAttempted = useRef(new Set());
   useEffect(() => {
     setActiveCategory(null);
     setActiveRange(null);
     setDetailBillNumber(null);
-    setResolvedSponsors({});
-    sponsorFetchAttempted.current = new Set();
   }, [selectedSessionId]);
 
-  useEffect(() => {
-    const needing = trackedBills.filter(
-      (b) =>
-        b?.bill_number &&
-        b?.legiscan_id &&
-        !hasSponsorInfo(b) &&
-        !resolvedSponsors[b.bill_number] &&
-        !sponsorFetchAttempted.current.has(b.bill_number),
-    );
-    if (needing.length === 0) return;
-
-    let cancelled = false;
-    const CONCURRENCY = 4;
-
-    (async () => {
-      for (let i = 0; i < needing.length; i += CONCURRENCY) {
-        if (cancelled) return;
-        const chunk = needing.slice(i, i + CONCURRENCY);
-        await Promise.allSettled(
-          chunk.map(async (bill) => {
-            sponsorFetchAttempted.current.add(bill.bill_number);
-            try {
-              const { sponsors, primarySponsor, coSponsors, party } =
-                await fetchBillSponsors(bill.legiscan_id);
-              if (cancelled || !primarySponsor) return;
-
-              // Update the local overlay so the card fills in immediately,
-              // regardless of which table the bill row came from.
-              setResolvedSponsors((prev) => ({
-                ...prev,
-                [bill.bill_number]: {
-                  sponsor: primarySponsor,
-                  sponsors,
-                  co_sponsors: coSponsors,
-                  sponsor_party: party || bill.sponsor_party || null,
-                },
-              }));
-
-              // Best-effort: persist onto our own bill row if we own one.
-              if (bill.id) {
-                const patch = {
-                  sponsor: primarySponsor,
-                  sponsors,
-                  co_sponsors: coSponsors,
-                };
-                if (party && !bill.sponsor_party) patch.sponsor_party = party;
-                api.entities.Bill
-                  .update(bill.id, patch, selectedSessionId, state)
-                  .catch(() => {
-                    /* row may belong to a teammate; overlay still applies */
-                  });
-              }
-            } catch {
-              /* non-critical: leave as Unknown, will retry next mount */
-            }
-          }),
-        );
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [trackedBills, resolvedSponsors]);
-
-  // Overlay resolved sponsors onto the tracked bills for display.
-  const enrichedBills = useMemo(
-    () =>
-      trackedBills.map((b) => {
-        const r = resolvedSponsors[b.bill_number];
-        if (r && !hasSponsorInfo(b)) {
-          return {
-            ...b,
-            sponsor: r.sponsor,
-            sponsors: r.sponsors,
-            co_sponsors: r.co_sponsors,
-            sponsor_party: b.sponsor_party || r.sponsor_party,
-          };
-        }
-        return b;
-      }),
-    [trackedBills, resolvedSponsors],
+  // Reuse the same scoped detail query as the modal. Keep team/private rows
+  // read-only and stop automatically resolving after the first six omissions.
+  const missingSponsors = useMemo(
+    () => trackedBills.filter(b=>!hasSponsorInfo(b)).map(b=>b.bill_number),
+    [trackedBills],
   );
+  const {records:enrichedBills} = useBillPreviews(trackedBills,missingSponsors,detailBillNumber);
 
   // Mark unseen LC changes as seen for personal tracked bills when the page loads
   useEffect(() => {
@@ -865,9 +779,10 @@ export default function TrackedBills() {
 
                           {/* Link */}
                           <TableCell>
-                            {bill.url ? (
+                            {billSourceLink(bill) ? (
                               <a
-                                href={bill.url}
+                                href={billSourceLink(bill)}
+                                aria-label={"Source for " + bill.bill_number}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="text-blue-600 hover:text-blue-800"

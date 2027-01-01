@@ -7,6 +7,7 @@ import {
 import { useAuth } from "@/lib/AuthContext";
 import { useWorkspace, WorkspaceControls } from "@/lib/WorkspaceContext";
 import { useLegislativeSession } from "@/lib/LegislativeSessionContext";
+import { sourceLabel } from "@/services/legiscan";
 import SessionSelector from "@/components/legislative/SessionSelector";
 import { Sidebar, useSidebar } from "@/components/ui/sidebar";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
@@ -148,12 +149,21 @@ function Assistant({ page }) {
 }
 
 function SyncStatus() {
-  const {isSyncingAllSessions,allSessionSyncProgress,allSessionSyncFailures,lastAllSessionsSyncAt,allSessionSyncError} = useLegislativeSession();
-  if (isSyncingAllSessions) return <div role="status" className="lp-status">Updating sessions · {allSessionSyncProgress.completed} of {allSessionSyncProgress.total}</div>;
-  if (allSessionSyncError || allSessionSyncFailures.length > 0) return <div role="alert" className="lp-status is-error">
-    {allSessionSyncFailures.length || "One or more"} session updates failed. <Link to="/Dashboard">Review bills</Link>
+  const {isSyncingAllSessions,billSource,billSyncPaused,allSessionSyncError} = useLegislativeSession();
+  if (isSyncingAllSessions) return <div role="status" className="lp-status">Checking the selected Georgia session…</div>;
+  if (billSyncPaused) return <div role="status" className="lp-status is-error">Offline · Showing stored bills</div>;
+  const checked = billSource?.checkedAt ? new Date(billSource.checkedAt).toLocaleString() : null;
+  if (allSessionSyncError || billSource?.stale) return <div role="status" className="lp-status is-error">
+    {billSource?.reason === "unpublished" && !allSessionSyncError
+      ? "Georgia has not published this session yet."
+      : "Georgia refresh unavailable. Stored bills may be out of date."}
+    {checked && !allSessionSyncError && billSource?.reason !== "unpublished" && " Source checked "+checked+"."}
+    {" "}<Link to="/Dashboard">Review bills</Link>
   </div>;
-  return lastAllSessionsSyncAt ? <div className="lp-status">Last session update · {new Date(lastAllSessionsSyncAt).toLocaleString()}</div> : null;
+  return checked ? <div className="lp-status">
+    {sourceLabel(billSource.source)} checked · {checked}
+    {billSource.archiveOnly > 0 && " · "+billSource.archiveOnly.toLocaleString()+" from the archive only"}
+  </div> : null;
 }
 
 export default function Shell({children, page, user, badges, unread, onNotificationChange}) {

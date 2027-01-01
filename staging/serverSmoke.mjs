@@ -30,7 +30,10 @@ try{
   const records=await get.json()
   assert.ok(records.action.records.some(r=>r.ref==='26-O-1236'))
   assert.equal((await fetch(base+'/api/civic/atlanta',{method:'POST'})).status,404)
-  for(const route of ['/api/legivo','/api/providers/legiscan','/api/providers/openstates','/api/providers/analysis','/api/providers/transcribe','/api/openstates-graphql','/api/lc-recheck','/api/x-feed-sync']){
+  for(const route of ['/api/providers/legiscan','/api/providers/openstates','/api/providers/openstates-graphql','/api/openstates-graphql']){
+    assert.equal((await fetch(base+route,{method:'POST'})).status,404)
+  }
+  for(const route of ['/api/legivo','/api/providers/georgia','/api/providers/analysis','/api/providers/speech','/api/lc-recheck','/api/x-feed-sync']){
     const r=await fetch(base+route,{method:'POST',headers:{'content-type':'application/json'},body:'{}'})
     assert.ok([401,403,503].includes(r.status),route+' '+r.status)
     console.log(route,'without credentials or offline',r.status)
@@ -40,7 +43,7 @@ try{
     const body=await readFile(new URL(file,root),'utf8')
     assert.ok(!body.includes('never-include-server-secret-token')&&!body.includes('SUPABASE_SERVICE_ROLE_KEY'),file)
   }
-  console.log('Render artifact smoke passed',routes.length,'routes, 8 restricted endpoints, Atlanta index and secret exclusions')
+  console.log('Render artifact smoke passed',routes.length,'routes, 6 restricted and 4 retired endpoints, Atlanta index and secret exclusions')
 }finally{
   if(app.exitCode===null)app.kill()
 }

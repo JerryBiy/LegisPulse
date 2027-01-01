@@ -9,7 +9,7 @@ import BillFilters from "../components/bills/BillFilters";
 import BillDetailsModal from "../components/bills/BillDetailsModal";
 import {useSearchParams} from "react-router-dom";
 import {determineBillType} from "@/services/legiscanMapping"
-import {syncBillsForSession} from "@/services/billSync";
+import {sourceLabel} from "@/services/legiscan";
 import BillSyncButton from "../components/bills/BillSyncButton";
 import { useToast } from "@/components/ui/use-toast";
 import { supabase } from "@/lib/supabase";
@@ -35,7 +35,7 @@ export default function Dashboard() {
   const { user: authUser } = useAuth();
   const {
     state,
-    selectedSession, sessions, setSelectedSessionId, isSyncingAllSessions,
+    selectedSession, sessions, setSelectedSessionId, billSource,
     selectedSessionId,
     isReady,
   } = useLegislativeSession();
@@ -51,14 +51,6 @@ export default function Dashboard() {
   })
   const snapshot=directory.find(item=>item.session_id===selectedSessionId)
   const alternatives=sessions.filter(s=>s.session_id!==selectedSessionId && s.bill_count>0)
-  const refresh=useMutation({
-    mutationFn:async()=>{
-      const {bills,total}=await syncBillsForSession({sessionId:selectedSessionId,session:selectedSession,state,masterOnly:true,sponsorEnrichmentLimit:0})
-      return {bills,total}
-    },
-    onSuccess:result=>queryClient.setQueryData(["bills", state, selectedSessionId],result.bills),
-    onError:()=>refetch()
-  })
   const [params,setParams]=useSearchParams()
   const { data: trackedBillIds = [] } = useQuery({
     queryKey: ["trackedBills", state, selectedSessionId],
@@ -555,29 +547,13 @@ export default function Dashboard() {
             </h1>
             <p className="text-slate-600 mt-1 flex items-center gap-2">
               <Globe className="w-4 h-4" />
-              Bills from LegiScan - {getSessionDisplayName(selectedSession)}
+              Georgia legislation · {getSessionDisplayName(selectedSession)}
             </p>
           </div>
-          <div className="flex flex-col gap-2">
-          <button type="button" className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-60"
-            disabled={refresh.isPending || isLoading || isSyncingAllSessions} onClick={()=>refresh.mutate()}>
-            {refresh.isPending?'Checking LegiScan…':'Refresh selected session'}
-          </button>
-          {refresh.isSuccess && <p role="status" className="text-sm text-slate-700">LegiScan returned {refresh.data.total.toLocaleString()} bills for this session.</p>}
-          {refresh.isError && <p role="alert" className="max-w-sm text-sm text-amber-900">Refresh incomplete. Stored bills are still available. {refresh.error.message}</p>}
-          <BillSyncButton disabled={refresh.isPending}
-            onSyncComplete={() => {
-              queryClient.invalidateQueries({ queryKey: ["bills"] });
-              queryClient.invalidateQueries({ queryKey: ["teamBills"] });
-              queryClient.invalidateQueries({ queryKey: ["allTeamBills"] });
-              queryClient.invalidateQueries({ queryKey: ["teamBillMeta"] });
-              queryClient.invalidateQueries({ queryKey: ["personalBillMeta"] });
-              queryClient.invalidateQueries({ queryKey: ["lcTracking"] });
-            }}
-          />
-          </div>
+          <BillSyncButton disabled={isLoading} />
         </div>
         <p className="text-sm text-slate-600">
+          {billSource?.checkedAt && !billSource.stale && sourceLabel(billSource.source)+' checked '+new Date(billSource.checkedAt).toLocaleString()+' · '}
           {snapshot?.last_synced_at ? 'Shared archive as of '+new Date(snapshot.last_synced_at).toLocaleString() : 'Shared archive date unavailable'}
           {snapshot && ' · '+Number(snapshot.bill_count).toLocaleString()+' in archive'}
           {!isLoading && !isError && ' · '+bills.length.toLocaleString()+' loaded'}
@@ -642,7 +618,7 @@ export default function Dashboard() {
               </h3>
               <p className="text-slate-600">
                 {bills.length === 0
-                  ? "No bills are stored for this session. Refresh it from LegiScan or open a populated archive below."
+                  ? "No bills are stored for this session. Check Georgia records or open a populated archive below."
                   : "Try adjusting your filters to see more results."}
               </p>
               {!bills.length && <div className="mt-4 flex flex-wrap justify-center gap-3">

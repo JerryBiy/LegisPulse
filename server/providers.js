@@ -1,9 +1,14 @@
 import {createClient} from "@supabase/supabase-js";
 import {Buffer} from "node:buffer";
 
+import { georgiaArchive, commons } from "./archive.js";
+import { createGeorgiaDetails } from "./georgiaDetail.js";
+import { legisGaFetch } from "./lcRecheck.js";
+
 const usage = new Map();
 const fail = (status) => {throw Object.assign(new Error("Provider unavailable"),{status});};
-const numeric = value => Number.isSafeInteger(Number(value)) && Number(value)>0;
+const numeric = value => ["number","string"].includes(typeof value) &&
+  /^[1-9]\d*$/.test(String(value)) && Number.isSafeInteger(Number(value));
 async function readBody(req,limit) {
   const parts=[];
   let bytes=0;
@@ -34,7 +39,7 @@ async function verified(token,env) {
   if(error || !user?.email_confirmed_at) fail(401);
   const {data, error:scopeError}=await client.rpc("pulse_context");
   if (scopeError || data?.principal!==user.id || !data.selected) fail(403);
-  return data;
+  return {...data,archiveReader:client};
 }
 function consume(key,max){
   const now=Date.now();
@@ -49,8 +54,6 @@ export function providerSettings(env) {
   if (env.RENDER !== "true") return env;
   return {
     ...env,
-    LEGISCAN_API_KEY: env.LEGISCAN_API_KEY ?? env.VITE_LEGISCAN_API_KEY,
-    OPENSTATES_API_KEY: env.OPENSTATES_API_KEY ?? env.VITE_OPENSTATES_API_KEY,
     OPENAI_API_KEY: env.OPENAI_API_KEY ?? env.VITE_OPENAI_API_KEY,
   };
 }
@@ -66,7 +69,41 @@ export function chatSettings(env, limit, temperature) {
   return {model,temperature,max_tokens:limit};
 }
 
-export function buildProviderHandler({env=providerSettings(process.env), authenticate=verified, send=fetch}={}) {
+async function georgiaResponse(ctx,{operation,params={}},archive,details) {
+  if (!["getSessionList","getMasterList","getBill","getBillText"].includes(operation) ||
+    !params || typeof params!=="object" || Array.isArray(params) || (params.state && params.state!=="GA")) fail(400);
+  const sessions=ctx.sessions.filter(s=>s.state==="GA");
+  if (operation==="getSessionList") return {status:"OK",sessions};
+  const master=operation==="getMasterList";
+  const sid=master ? params.id : params.sessionId;
+  if (!numeric(sid)) fail(400);
+  const session=sessions.find(s=>Number(s.session_id)===Number(sid));
+  if (!session) fail(403);
+  const text=operation==="getBillText";
+  const id=text ? params.billId : params.id;
+  if (params.billNumber!=null && typeof params.billNumber!=="string") fail(400);
+  const number=String(params.billNumber || "").toUpperCase().replace(/\s+/g,"");
+  if (!master && ((!id && !number) || (id!=null && !numeric(id)) ||
+    (number && !/^(HB|SB|HR|SR)\d+[A-Z]*$/.test(number)) || (text && !numeric(params.id)))) fail(400);
+  if(master) {
+    const snapshot=await archive.get(session,ctx.archiveReader);
+    if(!snapshot.stale && snapshot.session.dataset_hash && params.ifHash===snapshot.session.dataset_hash) {
+      return {status:"OK",unchanged:true,session:snapshot.session,checkedAt:snapshot.checkedAt,
+        source:snapshot.source,stale:false,archiveOnly:snapshot.archiveOnly||0};
+    }
+    return {status:"OK",...snapshot};
+  }
+  const record=await archive.find(session,ctx.archiveReader,id,number);
+  if (!record) fail(404);
+  if (!record.ga_legislation_id) fail(503);
+  const payload=text ? {text:await details.text(record,Number(params.id))} : {bill:await details.bill(record)};
+  return {status:"OK",...payload};
+}
+
+export function buildProviderHandler({
+  env=providerSettings(process.env), authenticate=verified, send=fetch, archive=georgiaArchive,
+  details=createGeorgiaDetails({official:legisGaFetch,commons,send})
+}={}) {
  return async function provider(req,res,kind){
   res.setHeader("Cache-Control","no-store");
   res.setHeader("Content-Type","application/json");
@@ -77,25 +114,13 @@ export function buildProviderHandler({env=providerSettings(process.env), authent
     if(!token)fail(401);
     const ctx=await authenticate(token,env);
     if (!ctx?.selected || ctx.selected.state!=="GA")fail(403);
-    consume(ctx.principal+":"+kind,kind==="legiscan"?300:25);
+    consume(ctx.principal+":"+kind,kind==="georgia"?120:25);
     const raw=await readBody(req,kind==="speech"?10*1024*1024:256*1024);
     const options={method:"POST",headers:{"Content-Type":"application/json"},signal:AbortSignal.timeout(60000),redirect:"error"};
     let url;
-    if(kind==="legiscan"){
-      if(!env.LEGISCAN_API_KEY)fail(503);
-      const {operation,params={}}=json(raw);
-      if(!["getSessionList","getMasterList","getSessionPeople","getBill","getBillText","getCommittee"].includes(operation))fail(400);
-      url=new URL("https://api.legiscan.com/");
-      url.searchParams.set("key",env.LEGISCAN_API_KEY);
-      url.searchParams.set("op",operation);
-      if(operation==="getSessionList"||operation==="getMasterList")url.searchParams.set("state","GA");
-      if(operation!=="getSessionList"){
-        if(!numeric(params.id))fail(400);
-        if(["getMasterList","getSessionPeople"].includes(operation) &&
-          !ctx.sessions.some(s=>s.state==="GA"&&Number(s.session_id)===Number(params.id)))fail(403);
-        url.searchParams.set("id",String(Number(params.id)));
-      }
-      options.method="GET";
+    if(kind==="georgia"){
+      const body=await georgiaResponse(ctx,json(raw),archive,details);
+      return res.end(JSON.stringify(body));
     }else if(kind==="analysis"||kind==="speech"){
       if(!env.OPENAI_API_KEY || env.PULSE_AI_ENABLED!=="true")fail(503);
       const base=new URL(env.OPENAI_BASE_URL||"https://api.openai.com/v1");
@@ -122,21 +147,6 @@ export function buildProviderHandler({env=providerSettings(process.env), authent
         }
         delete options.headers["Content-Type"];
         options.body=form;
-      }
-    }else if(kind==="openstates"||kind==="openstates-graphql"){
-      if(!env.OPENSTATES_API_KEY)fail(503);
-      options.headers["X-API-KEY"]=env.OPENSTATES_API_KEY;
-      if(kind==="openstates"){
-        const {path}=json(raw);
-        if(typeof path!=="string"||!/^\/(events|bills|committees|people)(\/|\?|$)/.test(path))fail(400);
-        url=new URL(path,"https://v3.openstates.org");
-        if(url.origin!=="https://v3.openstates.org")fail(400);
-        options.method="GET";
-      }else{
-        const {query,variables}=json(raw);
-        if(typeof query!=="string"||!/^[\s]*(query\b|\{)/.test(query)||/\b(mutation|subscription)\b/i.test(query))fail(400);
-        options.body=JSON.stringify({query,variables});
-        url="https://openstates.org/graphql";
       }
     }else fail(404);
     const result=await send(url,options);

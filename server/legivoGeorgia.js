@@ -50,8 +50,8 @@ export async function readGeorgiaDraft(item,{send=fetch}={}){
   };
 }
 
-// Source revision dates and version URLs verified against https://legiscan.com/GA/drafts/HB638/2025
-// and https://www.legis.ga.gov/legislation/70829. Two distinct LC drafts only.
+// Two distinct LC drafts from https://www.legis.ga.gov/legislation/70829.
+// Source dates and document IDs are also listed in bill:2025-2026/hb638 at Georgia Commons.
 export const georgiaExample=[
   {session:2167,gaSession:1033,legislation:70829,bill:"HB638",document:233987,issued:"2025-02-27",chamber:"house",lc:"LC 39 4663",title:"Introduced"},
   {session:2167,gaSession:1033,legislation:70829,bill:"HB638",document:235321,issued:"2025-03-05",chamber:"house",lc:"LC 39 4730S",title:"Transportation committee substitute"}

@@ -5,7 +5,7 @@ import {Buffer} from "node:buffer";
 import {buildLegivoHandler,checkedEntries} from "./legivo.js";
 import {snapshot,ingestVersions} from "./legivoIngest.js";
 import {georgiaExample,verifyGeorgiaHeader,readGeorgiaDraft} from "./legivoGeorgia.js";
-import {assembleDraft,billInQuestion,queryArgs,rankSources,safeSource,questionTerms} from "../src/lib/legivoEvidence.js";
+import {assembleDraft,billInQuestion,normalizeEvidence,queryArgs,rankSources,safeSource,questionTerms} from "../src/lib/legivoEvidence.js";
 
 const selected={state:"GA",session_id:9001,team_id:null,profile:"analyst"};
 const source={kind:"version",state:"GA",session:9001,bill:"HB10",ref:"version:fixture",title:"HB10 · Substitute",
@@ -32,6 +32,20 @@ async function execute(handler,payload=body,token="test"){
   return {status,result};
 }
 const response=(obj,status=200)=>new Response(JSON.stringify(obj),{status});
+
+test("Georgia bill citations keep archive references separate from verified state links",()=>{
+  const legacy={kind:"bill",visibility:"archive",ref:"bill:8000070829",url:"https://old.invalid/GA/HB638",anchor:"retired provider"};
+  const archived=normalizeEvidence(legacy);
+  assert.equal(archived.url,null);
+  assert.equal(archived.anchor,"Archive record · 8000070829");
+  assert.equal(archived.ref,legacy.ref);
+  const url="https://www.legis.ga.gov/legislation/70829";
+  const fresh=normalizeEvidence({...legacy,url});
+  assert.equal(fresh.url,url);assert.equal(fresh.anchor,"Georgia General Assembly · 70829");
+  assert.equal(fresh.ref,legacy.ref);
+  assert.equal(normalizeEvidence({...legacy,url:url+"?redirect=example"}).url,null);
+  assert.equal(normalizeEvidence(source),source);
+});
 
 test("Model never receives client evidence, an unauthorized document or a stale context",async()=>{
   let calls=0;
@@ -297,24 +311,32 @@ test("PDF text extraction uses the installed parser with a page anchor",async()=
   assert.equal(row.anchors[0].label,"Page 1");
 });
 
-test("Incremental LegiScan job backs off, recovers, deduplicates and flags a reissued ID",async()=>{
+test("Georgia worker backs off, recovers, deduplicates and flags a reissued ID without a third-party key",async()=>{
   const logs=[],rows=[],waits=[];
   let calls=0,session=9001,content="LC 52 2837S\nSECTION 1. Requirements.";
   const store={resolve:async()=>identity,existing:async()=>rows,save:async row=>{
     if(rows.some(x=>x.checksum===row.checksum))return 0;
     rows.push(row);return 1;
   },log:async row=>logs.push(row)};
-  const send=async url=>{
-    assert.equal(url.origin,"https://api.legiscan.com");
-    if(!calls++)return response({},503);
-    if(url.searchParams.get("op")==="getBill")return response({status:"OK",bill:{
-      state:"GA",session_id:session,bill_id:123,bill_number:"HB 10",texts:[meta,meta]}});
-    return response({status:"OK",text:payload(content)});
+  const record={...identity,ga_session_id:1033,ga_legislation_id:70829};
+  const archive={records:[record],session:{state:"GA",session_id:9001}};
+  const details={
+    bill:async item=>{
+      assert.equal(item,record);
+      if(!calls++)throw Error("Temporarily unavailable");
+      return {...record,session_id:session,bill_id:123,bill_number:"HB 10",texts:[meta,meta]};
+    },
+    text:async(item,id)=>{
+      calls++;
+      assert.equal(item,record);assert.equal(id,"321");
+      return {...record,...payload(content)};
+    }
   };
-  const config={PULSE_ARCHIVE_ENABLED:"true",LEGISCAN_SESSION_ID:"9001",LEGISCAN_API_KEY:"fake"};
-  const run=(env=config)=>ingestVersions({bills:["HB10","HB 10"],env,send,sleep:async n=>waits.push(n),store});
+  const config={PULSE_ARCHIVE_ENABLED:"true",PULSE_SESSION_ID:"9001"};
+  const run=(env=config)=>ingestVersions({bills:["HB10","HB 10"],env,source:async()=>({archive,details}),sleep:async n=>waits.push(n),store});
   await assert.rejects(run({...config,PULSE_OFFLINE:"true"}));
   assert.equal((await run())[0].stored,1);
+  assert.equal(rows[0].external_id,"GA-1033-70829-321");
   assert.ok(waits.includes(2000));
   assert.equal((await run())[0].stored,0);
   assert.equal(calls,4);
@@ -324,4 +346,6 @@ test("Incremental LegiScan job backs off, recovers, deduplicates and flags a rei
   session=9002;
   assert.equal((await run())[0].outcome,"conflict");
   assert.equal(logs.length,4);
+  archive.stale=true;
+  await assert.rejects(run(),/freshness/);
 });

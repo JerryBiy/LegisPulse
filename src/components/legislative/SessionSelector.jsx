@@ -120,7 +120,7 @@ export default function SessionSelector({
             </label>
             <p className="mt-0.5 text-xs text-slate-600">
               Every bill, note, alert, and tracked record is limited to this
-              LegiScan session.
+              legislative session.
             </p>
           </div>
         </div>
@@ -129,7 +129,7 @@ export default function SessionSelector({
           {error ? (
             <div className="flex min-h-9 items-center gap-2 rounded-md border border-red-200 bg-white px-3 text-sm text-red-700">
               <AlertCircle className="h-4 w-4 shrink-0" />
-              Unable to load LegiScan sessions
+              Unable to load Georgia sessions
             </div>
           ) : (
             <Select

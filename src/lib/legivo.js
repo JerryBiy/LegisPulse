@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { currentScope, supabase } from "./supabase";
-import { assembleDraft, queryArgs, rankSources, scopeMatches, PROMPT_VERSION } from "./legivoEvidence";
+import { assembleDraft, normalizeEvidence, queryArgs, rankSources, scopeMatches, PROMPT_VERSION } from "./legivoEvidence";
 
 export const locationFields = ({team_id,state,session_id}) => ({team_id:team_id||null,state,session_id});
 export const dateText = date => date?new Date(date).toLocaleString():"Unknown";
@@ -12,7 +12,7 @@ export async function retrieve(selected,filters) {
   const {data,error}=await supabase.rpc("pulse_research",queryArgs(filters));
   if(error || !scopeMatches(data?.selected,selected) || !Array.isArray(data?.sources))
     throw Error("The search could not verify your workspace or session. Check your connection and retry.");
-  return data.sources;
+  return data.sources.map(normalizeEvidence);
 }
 
 // Do not retain a detached copy of revocable evidence across a source change.

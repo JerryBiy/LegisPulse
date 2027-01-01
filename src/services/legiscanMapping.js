@@ -76,7 +76,7 @@ export function mapLegiScanStatus(statusCode, statusDesc) {
 
   // Signed/Enacted
   if (
-    desc.includes("signed") ||
+    /\bsigned\b/.test(desc) ||
     desc.includes("enacted") ||
     desc.includes("approved")
   )

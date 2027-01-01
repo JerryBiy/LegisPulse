@@ -27,7 +27,7 @@ const getUserId = async () => {
 const requireSessionId = (sessionId) => {
   const value = Number(sessionId);
   if (!Number.isSafeInteger(value) || value <= 0) {
-    throw new Error("A valid LegiScan session_id is required.");
+    throw new Error("Select a valid legislative session.");
   }
   return value;
 };
@@ -562,7 +562,7 @@ export const api = {
       },
     },
 
-    /** Personal tracked bills, isolated by LegiScan session_id. */
+    /** Personal tracked bills, isolated by legislative session. */
     TrackedBill: {
       async list(sessionId, state = DEFAULT_STATE) {
         const userId = await getUserId();
@@ -1774,7 +1774,7 @@ export const api = {
     /**
      * Resolve the legis.ga.gov internal legislation id for a bill number.
      * The background scraper stores this on every bill_lc_history row, so
-     * it's the bridge between a LegiScan bill and the legis.ga.gov version
+     * it links an archived bill to the legis.ga.gov version
      * detail endpoint. Returns the numeric id or null.
      */
     async getLegislationId(billNumber, sessionId, state = DEFAULT_STATE) {

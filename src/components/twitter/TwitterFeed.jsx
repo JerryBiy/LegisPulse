@@ -334,8 +334,7 @@ export default function XFeed({
       )}
 
       <p className="text-center text-xs text-slate-500">
-        X detections are early alerts. LegiScan and official legislative records
-        remain the source of truth for bill status.
+        X posts provide early alerts. Georgia’s official records confirm bill status.
       </p>
     </div>
   );

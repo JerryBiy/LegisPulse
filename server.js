@@ -1,6 +1,7 @@
 import {serveAtlanta} from "./server/atlanta.js";
 import { createServer } from "node:http";
 import { buildProviderHandler } from "./server/providers.js";
+import { startGeorgiaScheduler } from "./server/archive.js";
 import { buildLegivoHandler } from "./server/legivo.js";
 const legivo = buildLegivoHandler();
 const provider = buildProviderHandler();
@@ -100,7 +101,7 @@ const server = createServer((req, res) => {
   }
   if (pathname === "/api/civic/atlanta") return serveAtlanta(req,res);
   if (pathname === "/api/legivo") return legivo(req,res);
-  if (pathname.startsWith("/api/providers/") || pathname==="/api/openstates-graphql") {
+  if (/^\/api\/providers\/(georgia|analysis|speech)$/.test(pathname)) {
     return provider(req,res,pathname.split("/").at(-1));
   }
 
@@ -181,5 +182,6 @@ server.listen(PORT, process.env.PULSE_OFFLINE === "true" ? "127.0.0.1" : "0.0.0.
   console.log(`Static server running on port ${PORT}`);
   if (process.env.PULSE_OFFLINE === "true") return;
   startLcRecheckScheduler();
+  startGeorgiaScheduler();
   startXFeedScheduler();
 });
