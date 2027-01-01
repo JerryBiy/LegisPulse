@@ -22,7 +22,7 @@ export default function BillFilters({ filters, onFilterChange, billCounts }) {
             <div className="flex-1 relative">
               <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-slate-400 w-4 h-4" />
               <Input
-                placeholder="Search bills by number, title, or sponsor..."
+                aria-label="Search bills by number, title or sponsor" placeholder="Number, title or sponsor"
                 value={filters.search || ""}
                 onChange={(e) =>
                   onFilterChange({ ...filters, search: e.target.value })

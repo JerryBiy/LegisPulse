@@ -15,7 +15,7 @@ function isMaintenance(message) {
   return typeof message === "string" && message.toLowerCase().includes("maintenance");
 }
 
-export default function BillSyncButton({ onSyncComplete }) {
+export default function BillSyncButton({ onSyncComplete, disabled=false }) {
   const {
     sessions,
     isSyncingAllSessions,
@@ -63,7 +63,7 @@ export default function BillSyncButton({ onSyncComplete }) {
     <div className="space-y-3">
       <Button
         onClick={handleSync}
-        disabled={isSyncingAllSessions || sessions.length === 0}
+        disabled={disabled || isSyncingAllSessions || sessions.length === 0}
         className="bg-green-600 hover:bg-green-700 gap-2"
       >
         {isSyncingAllSessions ? (

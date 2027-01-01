@@ -1,6 +1,7 @@
 // LegiScan API integration for Georgia bills
 // API docs: https://legiscan.com/legiscan
 
+import { checkMasterSession } from "./archivePages.js";
 import { providerRequest } from "@/lib/provider";
 
 
@@ -15,7 +16,8 @@ const isPdfMime = (mime) => {
   return String(mime).toLowerCase().includes("pdf");
 };
 
-import { extractSponsorNames, extractPrimaryParty, PARTY_ID_MAP, extractCommitteeFromLastAction,
+export { extractLCNumber } from "./legiscanMapping.js";
+import { extractLCNumber, extractSponsorNames, extractPrimaryParty, PARTY_ID_MAP, extractCommitteeFromLastAction,
   determineChamber, determineBillType, mapLegiScanStatus, normalizeMasterList } from "./legiscanMapping.js";
 
 const extractBillNumberValue = (billNumber) => {
@@ -652,6 +654,7 @@ export async function fetchGABills(
     state: "GA",
     id: sessionId,
   });
+  checkMasterSession(data,sessionId);
   const bills = normalizeMasterList(data,sessionId);
 
   // ── Committee name enrichment via pending_committee_id ────────────────────
@@ -885,6 +888,7 @@ export async function fetchGABillsLite(sessionId) {
     state: "GA",
     id: sessionId,
   });
+  checkMasterSession(data,sessionId);
   const masterList = data.masterlist || {};
   const bills = [];
   for (const [key, item] of Object.entries(masterList)) {
@@ -1071,19 +1075,6 @@ export async function fetchBillDetails(billId) {
   };
 }
 
-/**
- * Extract LC (Legislative Counsel) number from bill text.
- * Georgia LC numbers follow the pattern: LC XX YYYY with optional suffixes
- * like S (substitute), ERS (engrossed), /AP (as passed), etc.
- */
-export function extractLCNumber(text) {
-  if (!text) return null;
-  // Keep adjacent suffixes intact. Never read a word from the next line.
-  const match = String(text).match(/\bLC\s+(\d{2,3})\s+(\d{3,5})([a-z]*)(?:[ \t]*\/[ \t]*([a-z]+)\b|[ \t]+(RCS|SCS|HS|S|ERS|ER|SUB|AP|SB|CS|HL|HR|EC|AM|ENR|RH|RS|PH|PS)\b)?\b/i);
-  if (!match) return null;
-  const [, office, serial, suffix, slash, separate] = match;
-  return ("LC " + office + " " + serial + suffix + (slash ? "/" + slash : separate || "")).toUpperCase();
-}
 
 /**
  * Fetch the LC number for a bill by examining its text content.

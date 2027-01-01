@@ -7,6 +7,9 @@ import { motion, AnimatePresence } from "framer-motion";
 import BillCard from "../components/bills/BillCard";
 import BillFilters from "../components/bills/BillFilters";
 import BillDetailsModal from "../components/bills/BillDetailsModal";
+import {useSearchParams} from "react-router-dom";
+import {determineBillType} from "@/services/legiscanMapping"
+import {syncBillsForSession} from "@/services/billSync";
 import BillSyncButton from "../components/bills/BillSyncButton";
 import { useToast } from "@/components/ui/use-toast";
 import { supabase } from "@/lib/supabase";
@@ -32,17 +35,31 @@ export default function Dashboard() {
   const { user: authUser } = useAuth();
   const {
     state,
-    selectedSession,
+    selectedSession, sessions, setSelectedSessionId, isSyncingAllSessions,
     selectedSessionId,
     isReady,
   } = useLegislativeSession();
 
-  const { data: rawBills = [], isLoading } = useQuery({
+  const { data: rawBills = [], isLoading, isError, refetch } = useQuery({
     queryKey: ["bills", state, selectedSessionId],
     queryFn: () => api.entities.Bill.list(selectedSessionId, undefined, state),
     enabled: isReady,
   });
 
+  const {data:directory=[]}=useQuery({
+    queryKey:['session-directory',state],queryFn:()=>api.entities.BillSessionSyncState.list(state), staleTime:60000
+  })
+  const snapshot=directory.find(item=>item.session_id===selectedSessionId)
+  const alternatives=sessions.filter(s=>s.session_id!==selectedSessionId && s.bill_count>0)
+  const refresh=useMutation({
+    mutationFn:async()=>{
+      const {bills,total}=await syncBillsForSession({sessionId:selectedSessionId,session:selectedSession,state,masterOnly:true,sponsorEnrichmentLimit:0})
+      return {bills,total}
+    },
+    onSuccess:result=>queryClient.setQueryData(["bills", state, selectedSessionId],result.bills),
+    onError:()=>refetch()
+  })
+  const [params,setParams]=useSearchParams()
   const { data: trackedBillIds = [] } = useQuery({
     queryKey: ["trackedBills", state, selectedSessionId],
     queryFn: () => api.entities.TrackedBill.getNumbers(selectedSessionId, state),
@@ -286,11 +303,7 @@ export default function Dashboard() {
     // Determine bill type from bill number
     return bills.map((bill) => {
       if (!bill.bill_number) return bill;
-      const normalized = bill.bill_number.trim().toUpperCase();
-      const correctType =
-        normalized.startsWith("HR") || normalized.startsWith("SR")
-          ? "resolution"
-          : "bill";
+      const correctType = determineBillType(bill.bill_number);
 
       // Only update if different
       if (bill.bill_type !== correctType) {
@@ -428,11 +441,13 @@ export default function Dashboard() {
 
   // Save scroll position on scroll
   useEffect(() => {
+    const main=document.getElementById("lp-main")
+    const surface=main || window
     const handleScroll = () => {
-      sessionStorage.setItem("dashboard-scroll-y", String(window.scrollY));
+      sessionStorage.setItem("dashboard-scroll-y", String(main?.scrollTop ?? window.scrollY));
     };
-    window.addEventListener("scroll", handleScroll, { passive: true });
-    return () => window.removeEventListener("scroll", handleScroll);
+    surface.addEventListener("scroll", handleScroll, { passive: true });
+    return () => surface.removeEventListener("scroll", handleScroll);
   }, []);
 
   // Infinite scroll via IntersectionObserver on the sentinel element
@@ -465,7 +480,7 @@ export default function Dashboard() {
     if (saved) {
       scrollRestored.current = true;
       requestAnimationFrame(() => {
-        window.scrollTo(0, parseInt(saved, 10));
+        (document.getElementById("lp-main") || window).scrollTo(0, parseInt(saved, 10));
       });
     }
   }, [filteredBills.length]);
@@ -515,6 +530,20 @@ export default function Dashboard() {
     setDisplayCount(10);
   }, [selectedSessionId]);
 
+  useEffect(()=>{
+    if(!params.has('bill') || !isReady || isLoading || isError) return
+    const id=params.get('bill').toUpperCase().replace(/\s+/g,'')
+    const same=['session','sessionId'].every(key=>!params.has(key) || params.get(key)===String(selectedSessionId))
+    const match=same && bills.find(b=>b.bill_number===id)
+    if(match)setSelectedBill(match)
+    else toast({title:same?'Bill unavailable in this session':'Choose the linked session and reopen the link'})
+    const next=new URLSearchParams(params)
+    next.delete('bill')
+    next.delete('session')
+    next.delete('sessionId')
+    setParams(next,{replace:true})
+  },[isReady,params,bills,isLoading,isError,selectedSessionId,setParams,toast])
+
   return (
     <div className="min-h-screen bg-slate-50">
       <div className="max-w-7xl mx-auto p-6 space-y-6">
@@ -529,7 +558,14 @@ export default function Dashboard() {
               Bills from LegiScan - {getSessionDisplayName(selectedSession)}
             </p>
           </div>
-          <BillSyncButton
+          <div className="flex flex-col gap-2">
+          <button type="button" className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-60"
+            disabled={refresh.isPending || isLoading || isSyncingAllSessions} onClick={()=>refresh.mutate()}>
+            {refresh.isPending?'Checking LegiScan…':'Refresh selected session'}
+          </button>
+          {refresh.isSuccess && <p role="status" className="text-sm text-slate-700">LegiScan returned {refresh.data.total.toLocaleString()} bills for this session.</p>}
+          {refresh.isError && <p role="alert" className="max-w-sm text-sm text-amber-900">Refresh incomplete. Stored bills are still available. {refresh.error.message}</p>}
+          <BillSyncButton disabled={refresh.isPending}
             onSyncComplete={() => {
               queryClient.invalidateQueries({ queryKey: ["bills"] });
               queryClient.invalidateQueries({ queryKey: ["teamBills"] });
@@ -537,10 +573,18 @@ export default function Dashboard() {
               queryClient.invalidateQueries({ queryKey: ["teamBillMeta"] });
               queryClient.invalidateQueries({ queryKey: ["personalBillMeta"] });
               queryClient.invalidateQueries({ queryKey: ["lcTracking"] });
-              queryClient.invalidateQueries({ queryKey: ["lcTracking"] });
             }}
           />
+          </div>
         </div>
+        <p className="text-sm text-slate-600">
+          {snapshot?.last_synced_at ? 'Shared archive as of '+new Date(snapshot.last_synced_at).toLocaleString() : 'Shared archive date unavailable'}
+          {snapshot && ' · '+Number(snapshot.bill_count).toLocaleString()+' in archive'}
+          {!isLoading && !isError && ' · '+bills.length.toLocaleString()+' loaded'}
+        </p>
+        {isError && <div role="alert" className="rounded border border-amber-300 bg-amber-50 p-4">
+          Could not load the complete session. <button className="underline" onClick={()=>refetch()}>Retry</button>
+        </div>}
 
         {/* Filters */}
         <BillFilters
@@ -556,7 +600,7 @@ export default function Dashboard() {
               <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto"></div>
               <p className="mt-4 text-slate-600">Loading bills...</p>
             </div>
-          ) : filteredBills.length > 0 ? (
+          ) : isError && !bills.length ? null : filteredBills.length > 0 ? (
             <>
               <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
                 <AnimatePresence>
@@ -598,9 +642,14 @@ export default function Dashboard() {
               </h3>
               <p className="text-slate-600">
                 {bills.length === 0
-                  ? "No bills have been added yet."
+                  ? "No bills are stored for this session. Refresh it from LegiScan or open a populated archive below."
                   : "Try adjusting your filters to see more results."}
               </p>
+              {!bills.length && <div className="mt-4 flex flex-wrap justify-center gap-3">
+                {alternatives.slice(0,3).map(s=><button key={s.session_id} type="button" className="rounded-lg border border-blue-200 bg-white p-3 text-sm font-semibold text-blue-800 hover:bg-blue-50" onClick={()=>setSelectedSessionId(s.session_id)}>
+                  {getSessionDisplayName(s)} · {s.bill_count.toLocaleString()} bills
+                </button>)}
+              </div>}
             </div>
           )}
         </div>

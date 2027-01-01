@@ -18,8 +18,11 @@ export async function baseline(){
   }
   return db
 }
-export async function migrate(db){
-  for(const name of (await readdir(migrations)).sort().filter(x=>/^04[0-9]_.*\.sql$/.test(x))){
+export async function migrate(db,through=''){
+  const files=(await readdir(migrations)).sort().filter(x=>/^(04[0-9]|\d{14})_.*\.sql$/.test(x))
+  const last=through==='all'?files.at(-1):through?files.find(f=>f.endsWith('_'+through+'.sql')):files.find(f=>f.startsWith('045_'))
+  if(!last)throw Error('Unknown migration target '+through)
+  for(const name of files.slice(0,files.indexOf(last)+1)){
     const sql=await readFile(new URL(name,migrations),'utf8')
     try{await db.exec(sql)}catch(e){throw new Error(name+' '+e.message+' '+(e.detail||'')+' '+(e.where||'')+' near '+sql.slice(Math.max(0,e.position-90),Number(e.position)+100))}
   }

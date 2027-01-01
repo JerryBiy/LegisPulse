@@ -147,7 +147,7 @@
 .lp-home { container-type: inline-size; width: min(100%, 84rem); margin: auto; padding: clamp(1rem,3%,2.5rem); }
 .lp-home h1 { font-family: Georgia, Cambria, "Times New Roman", serif; font-size: clamp(2rem,4.1cqw,2.75rem); letter-spacing: -.035em; line-height: 1.12; }
 .lp-home-grid { display: grid; gap: 1.25rem; grid-template-columns: minmax(0, 1fr) minmax(17rem, 31%); align-items: start; }
-.lp-home-grid > * { display: grid; min-width: 0; gap: 1.25rem; }
+.lp-home-grid > * { display: grid; grid-template-columns: minmax(0,1fr); min-width: 0; gap: 1.25rem; }
 .lp-panel { border-radius: .75rem; border: 1px solid var(--lp-rule); min-width: 0; overflow: hidden; background: white; }
 .lp-panel-head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: 1.1rem 1.25rem; border-bottom: 1px solid var(--lp-rule); }
 .lp-panel-head h2 { font-weight: 650; font-size: 1rem; letter-spacing: -.015em; }

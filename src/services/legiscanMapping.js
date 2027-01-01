@@ -212,3 +212,17 @@ export function normalizeMasterList(data,sessionId) {
 
   return bills;
 }
+
+/**
+ * Extract LC (Legislative Counsel) number from bill text.
+ * Georgia LC numbers follow the pattern: LC XX YYYY with optional suffixes
+ * like S (substitute), ERS (engrossed), /AP (as passed), etc.
+ */
+export function extractLCNumber(text) {
+  if (!text) return null;
+  // Keep adjacent suffixes intact. Never read a word from the next line.
+  const match = String(text).match(/\bLC\s+(\d{2,3})\s+(\d{3,5})([a-z]*)(?:[ \t]*\/[ \t]*([a-z]+)\b|[ \t]+(RCS|SCS|HS|S|ERS|ER|SUB|AP|SB|CS|HL|HR|EC|AM|ENR|RH|RS|PH|PS)\b)?\b/i);
+  if (!match) return null;
+  const [, office, serial, suffix, slash, separate] = match;
+  return ("LC " + office + " " + serial + suffix + (slash ? "/" + slash : separate || "")).toUpperCase();
+}

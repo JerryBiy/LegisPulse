@@ -22,7 +22,7 @@ export default function AttentionFeed({ compact = false }) {
           <li key={item.id}>
             <Link className="flex items-center gap-4 py-3 text-sm hover:text-teal-700" to={item.url}>
               <span className="min-w-0 flex-1">
-                <span className="block truncate font-medium">{item.title}</span>
+                <span className="block break-words font-medium">{item.title}</span>
                 <span className="mt-1 block text-xs text-slate-600">{item.reason}</span>
               </span>
               {item.when && <time dateTime={item.when} className={item.urgent ? "text-xs text-amber-800" : "text-xs text-slate-600"}>

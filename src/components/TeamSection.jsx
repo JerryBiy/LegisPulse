@@ -1,3 +1,4 @@
+import VersionReview from "@/components/bills/VersionReview"
 import { useWorkspace } from "@/lib/WorkspaceContext";
 import React, { useState, useCallback, useMemo, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -850,6 +851,7 @@ export default function TeamSection({ team, onLeave, defaultOpen = true }) {
               <div
                 className={billsFullscreen ? "flex-1 overflow-auto p-6" : ""}
               >
+                {activeTeamTab==='bills' && <VersionReview bills={teamBills}/>}
                 <Collapsible open={billsOpen} onOpenChange={setBillsOpen}>
                   <div className="space-y-4">
                     <div className="flex items-center justify-between">

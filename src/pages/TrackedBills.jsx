@@ -1,3 +1,4 @@
+import VersionReview from "@/components/bills/VersionReview"
 import React, {
   useState,
   useMemo,
@@ -962,6 +963,8 @@ export default function TrackedBills() {
             </p>
           </div>
         </div>
+
+        <VersionReview bills={detailBill ? [detailBill] : activeRange!=null ? rangeBills : activeCategory ? Array.from(grouped[activeCategory]?.ranges?.values() || []).flat() : trackedBills}/>
 
         {/* Stats */}
         <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">

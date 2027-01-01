@@ -26,7 +26,7 @@ async function run(){
 const a=pick('src/api/apiClient.js','DEFAULT_STATE requireSessionId normalizeBillNumber makeBillRef')
 const b=pick('src/pages/TrackedBills.jsx','extractBillNum PRIMARY_KEYS categoryForPrefix rangeIndexForNum rangeBounds')
 const g=pick('src/services/legisGa.js','VERSION_LC_REGEX extractVersionLc versionChamber CHAMBER isPositiveSessionId getMeetingProviderSessionId normalizeMeeting meetingTitle meetingDateKey deriveSpecialSessionWindows isInterimStudyMeeting filterMeetingsForSession')
-const l=pick('src/services/legiscan.js','extractLCNumber')
+const l=pick('src/services/legiscanMapping.js','extractLCNumber')
 const s=pick('server/lcRecheck.js','LC_REGEX extractLcFromName')
 const c=pick('src/pages/Comparison.jsx','mergeGaLcIntoVersions')
 const m=pick('src/services/meetingIntel.js','BILL_RE billKey extractBillNumbers matchTrackedBills parseAgendaBills',{extractTextFromPdfUrl:async()=>{throw Error('synthetic offline failure')},console:{warn(){}}})

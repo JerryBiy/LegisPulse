@@ -2,7 +2,9 @@
 // Data layer backed by Supabase (PostgreSQL + Auth).
 // Keeps the same public interface so existing components need no changes.
 
-import { supabase } from "@/lib/supabase";
+import { supabase, currentScope } from "@/lib/supabase";
+import { readBillPages } from "@/services/archivePages";
+const pendingHydrations = new Map();
 
 import { providerRequest } from "@/lib/provider";
 const DEFAULT_STATE = "GA";
@@ -345,45 +347,28 @@ export const api = {
         const userId = await getUserId();
         const sid = requireSessionId(sessionId);
         const hydrationKey = makeHydratedBillSessionKey(userId, state, sid);
+        const scope=currentScope()
+        let recoveryError=null
         if (!hydratedBillSessionKeys.has(hydrationKey)) {
-          const { error: hydrationError } = await supabase.rpc(
-            "hydrate_cached_session_bills",
-            {
-              p_state: state,
-              p_session_id: sid,
-            },
-          );
-          if (hydrationError) {
-            // Migration 037 may not be deployed yet. Continue with the user's
-            // existing rows so rollout order never makes the bill list fail.
-            console.warn(
-              "[Bills] Shared session archive hydration is unavailable.",
-              hydrationError,
-            );
-          } else {
-            hydratedBillSessionKeys.add(hydrationKey);
+          const lock=scope+'|'+hydrationKey
+          if(!pendingHydrations.has(lock)){
+            const load=Promise.resolve(supabase.rpc("hydrate_cached_session_bills",{
+              p_state:state, p_session_id:sid,
+            })).finally(()=>pendingHydrations.delete(lock))
+            pendingHydrations.set(lock,load)
           }
+          const {error}=await pendingHydrations.get(lock)
+          if(error) recoveryError=error
+          else hydratedBillSessionKeys.add(hydrationKey)
         }
-        const PAGE_SIZE = 1000;
-        let allBills = [];
-        let from = 0;
-
-        while (true) {
-          const { data, error } = await supabase
-            .from("bills")
-            .select("*")
-            .eq("user_id", userId)
-            .eq("state", state)
-            .eq("session_id", sid)
-            .range(from, from + PAGE_SIZE - 1);
-
-          if (error) throw error;
-          if (!data || data.length === 0) break;
-          allBills = allBills.concat(data);
-          if (data.length < PAGE_SIZE) break;
-          from += PAGE_SIZE;
-        }
-
+        if(scope!==currentScope())throw Error("Workspace changed")
+        const allBills=await readBillPages((from,to,first)=>
+          supabase.from("bills").select("*",first?{count:"exact"}:{})
+            .eq("user_id",userId).eq("state",state).eq("session_id",sid)
+            .order("id",{ascending:true}).range(from,to),
+          state,sid)
+        if(scope!==currentScope())throw Error("Workspace changed")
+        if(recoveryError && allBills.length===0)throw Error("The session archive could not be loaded. Retry or choose another session.")
         const key = sortKey.replace(/^-/, "");
         const dir = sortKey.startsWith("-") ? -1 : 1;
         return allBills.sort((a, b) => {
@@ -395,6 +380,7 @@ export const api = {
       async replaceAll(payloads, sessionId, state = DEFAULT_STATE) {
         const userId = await getUserId();
         const sid = requireSessionId(sessionId);
+        const initialScope = currentScope();
         const bills = payloads.map((payload) => ({
           id:
             payload.id ||
@@ -414,6 +400,7 @@ export const api = {
         // chunk leaves all pre-existing session data intact.
         const CHUNK_SIZE = 500;
         for (let index = 0; index < bills.length; index += CHUNK_SIZE) {
+          if(!initialScope || currentScope()!==initialScope)throw Error("Workspace changed during refresh");
           const chunk = bills.slice(index, index + CHUNK_SIZE);
           // Browser refresh may update only the caller's working copy.
           const { error } = await supabase.rpc("sync_session_bills", {

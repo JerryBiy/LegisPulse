@@ -1,3 +1,4 @@
+import {Link} from "react-router-dom"
 import React, { useState, useEffect } from "react";
 import {
   Dialog,
@@ -443,6 +444,7 @@ export default function BillDetailsModal({
               </div>
               <div>
                 <h2 className="text-xl font-bold">{bill.bill_number}</h2>
+                {import.meta.env.VITE_PULSE_2!=='false' && bill.session_id && <Link className="text-sm font-semibold text-teal-800 underline" to={'/Legivo?bill='+encodeURIComponent(bill.bill_number)+'&sessionId='+bill.session_id}>Brief with Legivo</Link>}
                 <p className="text-sm text-slate-500 font-normal">
                   {bill.chamber === "house" ? "House" : "Senate"} | Session{" "}
                   {bill.session_year}
