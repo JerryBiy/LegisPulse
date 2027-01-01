@@ -1,4 +1,6 @@
 import { WorkspaceControls, useWorkspace } from "@/lib/WorkspaceContext";
+import { pulseEnabled } from "@/components/experience/flags";
+import Shell from "@/components/experience/Shell";
 import React, { useMemo } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { createPageUrl } from "@/utils";
@@ -145,7 +147,8 @@ function AppLayout({ children, currentPageName: _currentPageName }) {
   const { data: bills = [] } = useQuery({
     queryKey: ["bills", state, selectedSessionId],
     queryFn: () => api.entities.Bill.list(selectedSessionId, undefined, state),
-    enabled: isReady,
+    // The new shell displays archive counts. Only bill views load working copies.
+    enabled: isReady && !pulseEnabled,
   });
 
   const { data: trackedBillIds = [] } = useQuery({
@@ -261,6 +264,16 @@ function AppLayout({ children, currentPageName: _currentPageName }) {
     staleTime: 10000,
   });
 
+  if (pulseEnabled) {
+    return <Shell page={_currentPageName}
+      user={{ id:user?.id, displayName, displayEmail, avatarUrl, avatarFallback }}
+      badges={{ TrackedBills:lcUnseenPersonalCount, Team:teamBadgeCount,
+        MeetingIntelligence:meetingAlertCount, XFeed:unreadXAlertCount }}
+      unread={unreadNotificationCount}
+      onNotificationChange={() => { refetchNotificationCount(); refetchXAlertCount(); }}>
+      {children}
+    </Shell>;
+  }
   return (
     <div className="h-screen flex w-full bg-slate-50 overflow-hidden">
       <Sidebar className="border-r border-slate-200 bg-white">

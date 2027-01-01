@@ -1,4 +1,6 @@
+import { Suspense } from "react";
 import { WorkspaceBoundary } from "@/lib/WorkspaceContext";
+import { ViewBoundary } from "@/components/experience/ViewBoundary";
 import { Toaster } from "@/components/ui/toaster";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClientInstance } from "@/lib/query-client";
@@ -55,7 +57,7 @@ const AuthenticatedApp = () => {
           path="/"
           element={
             <LayoutWrapper currentPageName={mainPageKey}>
-              <MainPage />
+              <ViewBoundary><Suspense fallback={<PageLoading />}><MainPage /></Suspense></ViewBoundary>
             </LayoutWrapper>
           }
         />
@@ -65,7 +67,7 @@ const AuthenticatedApp = () => {
             path={`/${path}`}
             element={
               <LayoutWrapper currentPageName={path}>
-                <Page />
+                <ViewBoundary key={path}><Suspense fallback={<PageLoading />}><Page /></Suspense></ViewBoundary>
               </LayoutWrapper>
             }
           />
@@ -75,6 +77,10 @@ const AuthenticatedApp = () => {
     </LegislativeSessionProvider></WorkspaceBoundary>
   );
 };
+
+function PageLoading() {
+  return <p role="status" className="animate-pulse p-8 text-sm text-slate-600">Loading page…</p>;
+}
 
 function App() {
   return (

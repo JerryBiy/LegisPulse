@@ -1,6 +1,8 @@
 /// <reference types="vite/client" />
 
 interface ImportMetaEnv {
+  readonly VITE_PULSE_2?: string;
+  readonly VITE_MUNICIPAL_ENABLED?: string;
   readonly VITE_LEGISCAN_ENABLED?: string;
   readonly VITE_LEGIS_GA_LEGISCAN_SESSION_ID?: string;
   readonly VITE_LEGIS_GA_SESSION_ID?: string;

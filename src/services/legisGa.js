@@ -83,12 +83,7 @@ async function apiFetch(
     cachedTokenExpiresAt = 0;
     return apiFetch(path, { method, body, retry: false });
   }
-  if (!res.ok) {
-    const text = await res.text().catch(() => "");
-    throw new Error(
-      `legis.ga.gov ${method} ${path} failed: ${res.status} ${text.slice(0, 200)}`,
-    );
-  }
+  if (!res.ok) throw new Error(`Georgia Legislature request failed (HTTP ${res.status}).`);
   if (res.status === 204) return null;
   return res.json();
 }
@@ -98,10 +93,10 @@ let cachedSessionDirectory = null;
 let cachedSessionDirectoryAt = 0;
 
 const configuredLegiscanSessionId = Number(
-  import.meta.env.VITE_LEGIS_GA_LEGISCAN_SESSION_ID,
+  import.meta.env?.VITE_LEGIS_GA_LEGISCAN_SESSION_ID,
 );
 const configuredGaSessionId = Number(
-  import.meta.env.VITE_LEGIS_GA_SESSION_ID,
+  import.meta.env?.VITE_LEGIS_GA_SESSION_ID,
 );
 
 const isPositiveSessionId = (value) =>
@@ -124,7 +119,10 @@ async function getSessionDirectory() {
     return cachedSessionDirectory;
   }
   const data = await apiFetch("/committees/details/87");
-  cachedSessionDirectory = data ?? {};
+  if (!Array.isArray(data?.sessions) || data.sessions.length === 0) {
+    throw new Error("The Georgia session directory is unavailable.");
+  }
+  cachedSessionDirectory = data;
   cachedSessionDirectoryAt = Date.now();
   return cachedSessionDirectory;
 }
@@ -191,7 +189,7 @@ function normalizeProviderSession(session) {
   };
 }
 
-function sessionMapping(legiscanSessionId, providerSession, source) {
+function sessionMapping(legiscanSessionId, providerSession, source, sessions) {
   const specialNumberMatch = providerSession.library.match(/EX(\d*)$/i);
   return {
     legiscanSessionId,
@@ -204,6 +202,7 @@ function sessionMapping(legiscanSessionId, providerSession, source) {
       : null,
     yearStart: providerSession.start,
     yearEnd: providerSession.end,
+    specialYears: [...new Set(sessions.filter(s => s.special && s.start >= providerSession.start && s.start <= providerSession.end).map(s => s.start))],
     source,
   };
 }
@@ -255,7 +254,7 @@ export async function resolveLegisGaSessionMapping(legiscanSession) {
         "The configured legis.ga.gov session does not match the selected LegiScan session.",
       );
     }
-    return sessionMapping(legiscanSessionId, configured, "configuration");
+    return sessionMapping(legiscanSessionId, configured, "configuration", sessions);
   }
 
   const exact = sessions.filter(
@@ -270,6 +269,7 @@ export async function resolveLegisGaSessionMapping(legiscanSession) {
       legiscanSessionId,
       exact[0],
       "provider-directory",
+      sessions,
     );
   }
 
@@ -287,6 +287,7 @@ export async function resolveLegisGaSessionMapping(legiscanSession) {
       legiscanSessionId,
       current,
       "provider-current-session",
+      sessions,
     );
   }
 
@@ -346,7 +347,7 @@ export function versionChamber(name) {
 
 /**
  * Fetch the LC-bearing versions for a bill from legis.ga.gov, oldest first.
- * Each entry = { versionNumber, name, lc, chamber, isCurrent }. Floor
+ * Each entry = { documentId, versionNumber, name, lc, chamber, isCurrent }. Floor
  * amendments and other non-LC entries are excluded before comparing source labels.
  *
  * @param {number} legislationId legis.ga.gov internal legislation id
@@ -354,9 +355,13 @@ export function versionChamber(name) {
 export async function fetchBillVersionsGa(legislationId) {
   if (!legislationId) return [];
   const data = await apiFetch(`/legislation/Detail/${legislationId}`);
+  if (data?.id != null && String(data.id) !== String(legislationId)) {
+    throw new Error("The Georgia document belongs to another bill.");
+  }
   const versions = Array.isArray(data?.versions) ? data.versions : [];
   return versions
     .map((v) => ({
+      documentId: v?.id ?? null,
       versionNumber: v?.versionNumber ?? 0,
       name: String(v?.name ?? ""),
       lc: extractVersionLc(v?.name),
@@ -374,18 +379,9 @@ export async function fetchBillVersionsGa(legislationId) {
  * @param {number} chamber  CHAMBER.HOUSE | CHAMBER.SENATE
  */
 export async function fetchCommittees(chamber, providerSessionId = null) {
-  const sessionId = providerSessionId ?? (await getCurrentSessionId());
-  if (!sessionId) return [];
-  const list = await apiFetch(`/committees/List/${sessionId}`);
-  return (list ?? [])
-    .filter((c) => Number(c.chamber) === Number(chamber))
-    .map((c) => ({
-      id: c.id,
-      name: c.name,
-      chamber: CHAMBER_NAME[Number(c.chamber)] ?? "Unknown",
-      chamberType: Number(c.chamber),
-      sessionId: c.sessionId ?? sessionId,
-    }))
+  const list = await fetchAllCommittees(providerSessionId);
+  return list
+    .filter((c) => c.chamberType === Number(chamber))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
@@ -397,7 +393,10 @@ export async function fetchAllCommittees(providerSessionId = null) {
   const sessionId = providerSessionId ?? (await getCurrentSessionId());
   if (!sessionId) return [];
   const list = await apiFetch(`/committees/List/${sessionId}`);
-  return (list ?? []).map((c) => ({
+  if (!Array.isArray(list) || list.some(c => isPositiveSessionId(c.sessionId) && Number(c.sessionId) !== Number(sessionId))) {
+    throw new Error("The committee list could not be verified for the selected Georgia session.");
+  }
+  return list.map((c) => ({
     id: c.id,
     name: c.name,
     chamberType: Number(c.chamber),
@@ -447,34 +446,19 @@ export function matchMeetingToCommittee(meeting, committees) {
   const key = normalizeCommitteeKey(subject);
   if (!key) return null;
 
-  // Prefer same-chamber match
-  const chamber = meeting.chamber ?? null;
+  // House and Senate can each hold a Rules meeting on the same day.
+  const chamber = Number(meeting.chamber);
   const sameChamber = chamber
-    ? committees.filter((c) => c.chamberType === chamber)
+    ? committees.filter((c) => Number(c.chamberType) === chamber)
     : committees;
 
-  // Exact normalised match first
-  let hit = sameChamber.find((c) => normalizeCommitteeKey(c.name) === key);
-  if (hit) return hit;
-
-  // Substring match (committee key contained in meeting key or vice-versa)
-  hit = sameChamber.find((c) => {
+  const exact = sameChamber.filter((c) => normalizeCommitteeKey(c.name) === key);
+  if (exact.length) return exact.length === 1 ? exact[0] : null;
+  const matches = sameChamber.filter((c) => {
     const ck = normalizeCommitteeKey(c.name);
-    return ck && (key.startsWith(ck) || ck.startsWith(key));
+    return ck && key.startsWith(ck + " ");
   });
-  if (hit) return hit;
-
-  // Fall back to any chamber with the same heuristics
-  if (chamber) {
-    hit = committees.find((c) => normalizeCommitteeKey(c.name) === key);
-    if (hit) return hit;
-    hit = committees.find((c) => {
-      const ck = normalizeCommitteeKey(c.name);
-      return ck && (key.startsWith(ck) || ck.startsWith(key));
-    });
-    if (hit) return hit;
-  }
-  return null;
+  return matches.length === 1 ? matches[0] : null;
 }
 
 /**
@@ -489,7 +473,6 @@ export async function fetchCommitteeDetails(
   if (!data) return null;
   if (
     expectedProviderSessionId != null &&
-    isPositiveSessionId(data.sessionId) &&
     Number(data.sessionId) !== Number(expectedProviderSessionId)
   ) {
     throw new Error(
@@ -620,18 +603,18 @@ export async function fetchCommitteeBills(committeeId, sessionId = null) {
       method: "POST",
       body: { sessionId: sid, committeeIds: [committeeId] },
     });
-    const results = data?.results ?? [];
+    const results = data?.results;
+    if (!Array.isArray(results)) throw new Error("Georgia committee bill results are unavailable.");
     all.push(...results);
     if (results.length < pageSize) break;
     page++;
-    if (page > 20) break; // safety
+    if (page > 20) throw new Error("The provider returned too many committee bill pages to verify.");
   }
 
   if (
     all.some(
       (bill) =>
-        isPositiveSessionId(bill?.session?.id) &&
-        Number(bill.session.id) !== Number(sid),
+        Number(bill?.session?.id) !== Number(sid),
     )
   ) {
     throw new Error(
@@ -664,6 +647,7 @@ function chamberQueryValue(chamber) {
 
 function getMeetingProviderSessionId(meeting) {
   const value =
+    meeting?.provider_session_id ??
     meeting?.sessionId ??
     meeting?.session_id ??
     meeting?.legislativeSessionId ??
@@ -682,10 +666,9 @@ const meetingTitle = (meeting) =>
   String(meeting?.title ?? meeting?.subject ?? "").trim();
 
 /**
- * Discover special-session boundaries from official floor-session entries.
- * The meetings API has no session field, but each called session restarts its
- * legislative-day counter at LD1. The range ends on that cluster's last floor
- * day (Georgia special sessions are constitutionally short).
+ * Each regular January sitting also restarts the LD counter. In a biennium
+ * such as 2025–26, counting January 2026 as special hides regular hearings.
+ * Keep only off-cycle openings or floor entries explicitly marked special.
  */
 export function deriveSpecialSessionWindows(meetings) {
   const floorMeetings = (meetings ?? []).filter((meeting) =>
@@ -694,7 +677,8 @@ export function deriveSpecialSessionWindows(meetings) {
   const starts = [
     ...new Set(
       floorMeetings
-        .filter((meeting) => /\bLD\s*1\b/i.test(meetingTitle(meeting)))
+        .filter((meeting) => /\bLD\s*1\b/i.test(meetingTitle(meeting)) &&
+          (meetingDateKey(meeting).slice(5,7) !== "01" || /\bspecial\b/i.test(meetingTitle(meeting))))
         .map(meetingDateKey)
         .filter(Boolean),
     ),
@@ -724,6 +708,23 @@ export function deriveSpecialSessionWindows(meetings) {
 const isInterimStudyMeeting = (meeting) =>
   /\b(?:study committee|blue[- ]ribbon)\b/i.test(meetingTitle(meeting));
 
+// Share boundary requests across the calendar, committees and Home. Years
+// without a called session in the Georgia directory need no extra request.
+export function specialSessionQuery(mapping) {
+  const years = mapping?.specialYears || [];
+  return {
+    queryKey: ["gaMeetingSessionBoundaries", mapping?.gaSessionId, years],
+    queryFn: async () => {
+      const groups = await Promise.all(years.map(year =>
+        fetchGAMeetings(new Date(year,0,1), new Date(year,11,31))));
+      return deriveSpecialSessionWindows(groups.flat());
+    },
+    staleTime: 60 * 60 * 1000,
+    gcTime: 24 * 60 * 60 * 1000,
+    retry: 1,
+  };
+}
+
 /**
  * Keep meetings on the selected side of regular/special session boundaries.
  * Special sessions fail closed when their LD1 window cannot be identified.
@@ -731,10 +732,16 @@ const isInterimStudyMeeting = (meeting) =>
 export function filterMeetingsForSession(meetings, mapping, specialWindows) {
   if (!mapping) return [];
   const windows = specialWindows ?? [];
+  const scoped = (meetings ?? []).filter(meeting => {
+    const year = Number(meetingDateKey(meeting).slice(0,4));
+    if (!year || year < mapping.yearStart || year > mapping.yearEnd) return false;
+    const sourceId = getMeetingProviderSessionId(meeting);
+    return !sourceId || Number(mapping.gaSessionId) === sourceId;
+  });
   if (mapping.isSpecialSession) {
     const target = windows[(mapping.specialSessionNumber || 1) - 1];
     if (!target) return [];
-    return (meetings ?? [])
+    return scoped
       .filter((meeting) => {
         const date = meetingDateKey(meeting);
         return (
@@ -750,7 +757,7 @@ export function filterMeetingsForSession(meetings, mapping, specialWindows) {
       }));
   }
 
-  return (meetings ?? [])
+  return scoped
     .filter((meeting) => {
       const date = meetingDateKey(meeting);
       return !windows.some(
@@ -764,15 +771,19 @@ export function filterMeetingsForSession(meetings, mapping, specialWindows) {
     }));
 }
 
-function normalizeMeeting(m, providerSession = null) {
+export function normalizeMeeting(m, providerSession = null) {
   const providerSessionId =
     typeof providerSession === "object"
       ? providerSession?.gaSessionId
       : providerSession;
-  const startIso = m.start ?? new Date().toISOString();
+  if (!m?.id || !m.start || !Number.isFinite(Date.parse(m.start))) {
+    throw new Error("A Georgia meeting lacks a verifiable identifier or date.");
+  }
+  const startIso = m.start;
   const startDate = new Date(startIso);
-  // The API does not return an end time; default to +1h
-  const endDate = new Date(startDate.getTime() + 60 * 60 * 1000);
+  // Reserve an hour in the time grid, but never present it as an official end.
+  const knownEnd = Date.parse(m.end) > startDate.getTime();
+  const endDate = new Date(knownEnd ? Date.parse(m.end) : startDate.getTime() + 60 * 60 * 1000);
 
   const name = (m.subject ?? "").trim();
   const lower = name.toLowerCase();
@@ -792,13 +803,14 @@ function normalizeMeeting(m, providerSession = null) {
   // The direct livestream URL the website uses (e.g. a Vimeo showcase URL).
   // This already points to the correct room/chamber video — no need to guess.
   const videoUrl = m.livestreamUrl || null;
-  const rawAgendaUrl = String(m.agendaUri || "").trim();
+  const rawAgendaUrl = String(m.agendaUri || "").trim().replace(/&amp;/gi, "&");
   const agendaUrl = /^https?:\/\//i.test(rawAgendaUrl)
     ? rawAgendaUrl.replace(/^http:\/\//i, "https://")
     : null;
 
   // Build a public legis.ga.gov link for the meeting (the schedule page)
-  const dateStr = `${startDate.getMonth() + 1}-${startDate.getDate()}-${startDate.getFullYear()}`;
+  const [year,month,day] = startIso.slice(0,10).split("-").map(Number);
+  const dateStr = `${month}-${day}-${year}`;
   const scheduleUrl = `https://www.legis.ga.gov/schedule/all?start=${dateStr}&end=${dateStr}`;
 
   return {
@@ -807,7 +819,8 @@ function normalizeMeeting(m, providerSession = null) {
     description: (m.body ?? "").trim(),
     start_time: startIso,
     end_time: endDate.toISOString(),
-    all_day: m.isTbd === true,
+    estimated_end: !knownEnd,
+    all_day: m.isTbd === true || (startIso.includes("T00:00") && /upon adjournment|to be determined|\btbd\b/i.test(name)),
     color,
     location: (m.location ?? "").trim(),
     location_url: "",
@@ -838,6 +851,17 @@ function normalizeMeeting(m, providerSession = null) {
   };
 }
 
+// A second Rules meeting can share the same day and committee. A corrected
+// agenda URL or a new start time should also invalidate the extracted list.
+export const meetingAgendaQueryKey = (providerSessionId, event) => [
+  "meetingAgendaBills",
+  providerSessionId,
+  event?.committeeId ?? null,
+  event?.id ?? null,
+  event?.start_time ?? null,
+  event?.agendaUrl ?? null,
+];
+
 /**
  * Fetch legislative meetings/events from legis.ga.gov for a date range.
  *
@@ -862,7 +886,7 @@ export async function fetchGAMeetings(
   if (ch != null) params.set("chamber", String(ch));
 
   const data = await apiFetch(`/meetings?${params.toString()}`);
-  if (!Array.isArray(data)) return [];
+  if (!Array.isArray(data)) throw new Error("Georgia calendar data is unavailable.");
   const expectedProviderSessionId =
     typeof expectedProviderSession === "object"
       ? expectedProviderSession?.gaSessionId

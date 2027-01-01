@@ -1,3 +1,5 @@
+import { lazy } from "react";
+import { civicEnabled, pulseEnabled } from "./components/experience/flags";
 import BillForm from "./pages/BillForm";
 import Calendar from "./pages/Calendar";
 import Committees from "./pages/Committees";
@@ -13,6 +15,15 @@ import XFeed from "./pages/XFeed";
 import __Layout from "./Layout.jsx";
 
 export const PAGES = {
+  ...(pulseEnabled ? {
+    Home: lazy(() => import("./pages/Home")),
+    Legivo: lazy(() => import("./pages/Legivo")),
+    Knowledge: lazy(() => import("./pages/Knowledge")),
+    Automations: lazy(() => import("./pages/Automations")),
+    Workspace: lazy(() => import("./pages/Workspace")),
+    Preferences: lazy(() => import("./pages/Preferences")),
+    ...(civicEnabled ? { Civic: lazy(() => import("./pages/Civic")) } : {}),
+  } : {}),
   BillForm: BillForm,
   Calendar: Calendar,
   Committees: Committees,
@@ -30,7 +41,7 @@ export const PAGES = {
 };
 
 export const pagesConfig = {
-  mainPage: "Dashboard",
+  mainPage: pulseEnabled ? "Home" : "Dashboard",
   Pages: PAGES,
   Layout: __Layout,
 };

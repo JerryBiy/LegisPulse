@@ -12,6 +12,8 @@ import {
   fetchCommittees,
   fetchCommitteeBills,
   fetchCommitteeDetails,
+  filterMeetingsForSession,
+  specialSessionQuery,
   matchMeetingToCommittee,
   resolveLegisGaSessionMapping,
 } from "@/services/legisGa";
@@ -235,6 +237,8 @@ export default function CommitteesPage() {
   const {
     data: liveCommittees = [],
     isLoading: loadingLiveCommittees,
+    error: directoryError,
+    refetch: retryDirectory,
   } = useQuery({
     queryKey: [
       "gaCommittees",
@@ -249,7 +253,7 @@ export default function CommitteesPage() {
   });
 
   // ── Fetch committee details (members, address) ──
-  const { data: committeeDetails, isLoading: loadingDetails } = useQuery({
+  const { data: committeeDetails, isLoading: loadingDetails, error:detailsError } = useQuery({
     queryKey: [
       "committeeDetails",
       state,
@@ -371,6 +375,10 @@ export default function CommitteesPage() {
     };
   }, [selectedSession]);
 
+  const {data:windows, error:boundaryError, isLoading:checkingBoundaries} = useQuery({
+    ...specialSessionQuery(providerSessionMapping),
+    enabled: isReady && hasProviderSession && Boolean(selectedCommittee),
+  });
   const { data: sessionMeetings = [], isLoading: loadingMeetings } = useQuery({
     queryKey: [
       "committeeMeetings",
@@ -393,17 +401,10 @@ export default function CommitteesPage() {
   });
 
   const committeeMeetings = useMemo(() => {
-    if (!selectedCommittee) return [];
-    const selectedKey = normalizeCommitteeName(selectedCommittee.name);
-    return sessionMeetings
-      .filter((meeting) => {
-        const matched = matchMeetingToCommittee(meeting, [selectedCommittee]);
-        if (matched) return true;
-        const meetingKey = normalizeCommitteeName(
-          `${meeting.title || ""} ${meeting.description || ""}`,
-        );
-        return selectedKey && meetingKey.includes(selectedKey);
-      })
+    if (!selectedCommittee || !windows || !providerSessionMapping) return [];
+    const committee = {...selectedCommittee, chamberType:chamberCode};
+    return filterMeetingsForSession(sessionMeetings, providerSessionMapping, windows)
+      .filter(meeting => Number(meeting.chamber) === chamberCode && matchMeetingToCommittee(meeting, [committee]))
       .map((meeting) => ({
         ...meeting,
         committeeId: selectedCommittee.id,
@@ -412,7 +413,7 @@ export default function CommitteesPage() {
       .sort((left, right) =>
         String(left.start_time).localeCompare(String(right.start_time)),
       );
-  }, [selectedCommittee, sessionMeetings]);
+  }, [selectedCommittee, sessionMeetings, providerSessionMapping, windows, chamberCode]);
 
   const loadingCommittees =
     loadingBills ||
@@ -900,6 +901,10 @@ export default function CommitteesPage() {
             </div>
           )}
 
+          {directoryError && <p role="alert" className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+            Official directory unavailable. Showing available committee names from session bills.
+            <button type="button" className="ml-2 underline" onClick={()=>retryDirectory()}>Retry</button>
+          </p>}
           {loadingCommittees ? (
             <div className="flex items-center justify-center py-20">
               <Loader2 className="w-6 h-6 text-slate-400 animate-spin" />
@@ -1031,12 +1036,14 @@ export default function CommitteesPage() {
         </div>
 
         {/* Committee info card (address, phone, members) */}
-        <CommitteeInfoCard
+        {detailsError ? <p role="alert" className="mb-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+          Committee membership could not be verified for this session. {detailsError.message}
+        </p> : <CommitteeInfoCard
           details={committeeDetails}
           loading={loadingDetails}
           chamberColor={chamberColor}
           sessionOnly={selectedCommittee.source !== "legis-ga"}
-        />
+        />}
 
         <Card className="mb-6 p-4">
           <div className="mb-3 flex items-center justify-between gap-3">
@@ -1050,7 +1057,9 @@ export default function CommitteesPage() {
             </div>
             <Badge variant="secondary">{committeeMeetings.length}</Badge>
           </div>
-          {loadingMeetings ? (
+          {boundaryError ? <p role="alert" className="py-3 text-sm text-amber-900">
+            Meeting dates could not be verified for this session.
+          </p> : loadingMeetings || checkingBoundaries ? (
             <div className="flex items-center gap-2 py-5 text-sm text-slate-500">
               <Loader2 className="h-4 w-4 animate-spin" /> Loading meetings…
             </div>

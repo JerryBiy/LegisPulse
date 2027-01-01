@@ -9,9 +9,10 @@ import {
 } from "@tanstack/react-query";
 import { api } from "@/api/apiClient";
 import {
-  deriveSpecialSessionWindows,
+  specialSessionQuery,
   fetchAllCommittees,
   fetchGAMeetings,
+  meetingAgendaQueryKey,
   filterMeetingsForSession,
   matchMeetingToCommittee,
   resolveLegisGaSessionMapping,
@@ -229,15 +230,6 @@ const makeDefaultEvent = (date) => {
   };
 };
 
-const meetingAgendaQueryKey = (providerSessionId, event) => [
-  "meetingAgendaBills",
-  providerSessionId,
-  event?.committeeId ?? null,
-  event?.id ?? null,
-  event?.start_time ?? null,
-  event?.agendaUrl ?? null,
-];
-
 const replaceEventsInRange = (previous, incoming, rangeStart, rangeEnd) => {
   const start = format(new Date(rangeStart), "yyyy-MM-dd");
   const end = format(new Date(rangeEnd), "yyyy-MM-dd");
@@ -445,39 +437,18 @@ export default function CalendarPage() {
   // The official meetings response has no session id. A called session does,
   // however, restart the floor calendar at LD1. Discover those official floor
   // boundaries before assigning meetings to a regular or special session.
-  const boundaryRange = useMemo(() => {
-    const startYear =
-      Number(selectedSession?.year_start) || new Date().getFullYear();
-    const endYear = Number(selectedSession?.year_end) || startYear;
-    return {
-      start: new Date(startYear, 4, 1),
-      end: new Date(endYear, 11, 31),
-    };
-  }, [selectedSession]);
-
   const {
-    data: boundaryMeetings,
+    data: boundaries,
     error: boundaryError,
     isLoading: isLoadingBoundaries,
+    refetch: retryBoundaries,
   } = useQuery({
-    queryKey: [
-      "gaMeetingSessionBoundaries",
-      boundaryRange.start.toISOString(),
-      boundaryRange.end.toISOString(),
-    ],
-    queryFn: () =>
-      fetchGAMeetings(boundaryRange.start, boundaryRange.end, null, null),
+    ...specialSessionQuery(providerSessionMapping),
     enabled: isReady && hasProviderSession,
-    staleTime: 24 * 60 * 60 * 1000,
-    gcTime: 7 * 24 * 60 * 60 * 1000,
-    retry: 1,
   });
 
-  const specialSessionWindows = useMemo(
-    () => deriveSpecialSessionWindows(boundaryMeetings ?? []),
-    [boundaryMeetings],
-  );
-  const sessionBoundariesReady = Array.isArray(boundaryMeetings);
+  const specialSessionWindows = useMemo(() => boundaries ?? [], [boundaries]);
+  const sessionBoundariesReady = Array.isArray(boundaries);
   const selectedSpecialWindow = providerSessionMapping?.isSpecialSession
     ? specialSessionWindows[
         (providerSessionMapping.specialSessionNumber || 1) - 1
@@ -500,7 +471,7 @@ export default function CalendarPage() {
   ]);
 
   // ── Fetch user events ──────────────────────────────────────
-  const { data: userEvents = [], isLoading: isLoadingUser } = useQuery({
+  const { data: userEvents = [], isLoading: isLoadingUser, error:userError, refetch:retryEvents } = useQuery({
     queryKey: [
       "calendarEvents",
       state,
@@ -573,12 +544,15 @@ export default function CalendarPage() {
     data: focusedLegEvents = [],
     error: focusedMeetingsError,
     isLoading: isLoadingFocusedMeetings,
+    isSuccess: verifiedRange,
+    refetch: retryMeetings,
   } = useQuery({
     queryKey: [
       "gaMeetingsFocused",
       state,
       selectedSessionId,
       providerSessionId,
+      specialSessionWindows,
       focusedRange.start,
       focusedRange.end,
     ],
@@ -625,7 +599,7 @@ export default function CalendarPage() {
             providerSessionMapping,
             specialSessionWindows,
           )
-        : legEvents,
+        : [],
     [
       legEvents,
       providerSessionMapping,
@@ -635,10 +609,12 @@ export default function CalendarPage() {
   );
 
   const sessionLegEvents = useMemo(() => {
+    if (!sessionBoundariesReady || !hasProviderSession) return [];
     const byId = new Map(scopedCachedEvents.map((event) => [event.id, event]));
     liveMeetingSheet.forEach((event) => byId.set(event.id, event));
-    return [...byId.values()];
-  }, [liveMeetingSheet, scopedCachedEvents]);
+    // Remove withdrawn or rescheduled entries from the refreshed interval.
+    return verifiedRange ? replaceEventsInRange([...byId.values()], focusedLegEvents, focusedRange.start, focusedRange.end) : [...byId.values()];
+  }, [liveMeetingSheet, scopedCachedEvents, verifiedRange, focusedLegEvents, focusedRange, sessionBoundariesReady, hasProviderSession]);
 
   const isLoading =
     isLoadingUser ||
@@ -1329,6 +1305,9 @@ export default function CalendarPage() {
           {headerTitle}
         </div>
 
+        {userError && <p role="alert" className="mx-4 mt-3 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          Personal events could not be refreshed. <button className="underline" onClick={() => retryEvents()}>Retry</button>
+        </p>}
         {showLegislative && providerSessionError && (
           <div className="mx-4 mt-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950 sm:mx-6">
             Committee meetings are unavailable for this session because the
@@ -1340,6 +1319,7 @@ export default function CalendarPage() {
           <div className="mx-4 mt-3 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-950 sm:mx-6">
             Committee meetings could not be loaded from the official Georgia
             Legislature calendar. {boundaryError?.message || focusedMeetingsError?.message}
+            <button className="ml-2 underline" onClick={() => boundaryError ? retryBoundaries() : retryMeetings()}>Retry</button>
           </div>
         )}
 
@@ -2134,8 +2114,8 @@ function WeekView({ currentDate, events, onNewEvent, onEditEvent }) {
                           </span>
                           {mins >= 60 && totalCols <= 2 && (
                             <span className="text-[10px] opacity-70">
-                              {format(parseISO(ev.start_time), "h:mm")}–
-                              {format(parseISO(ev.end_time), "h:mm a")}
+                              {format(parseISO(ev.start_time), "h:mm a")}
+                              {!ev.estimated_end && " – "+format(parseISO(ev.end_time), "h:mm a")}
                             </span>
                           )}
                         </button>
@@ -2273,7 +2253,7 @@ function DayView({ currentDate, events, onNewEvent, onEditEvent }) {
                                 {format(
                                   parseISO(ev.start_time),
                                   "h:mm a",
-                                )} – {format(parseISO(ev.end_time), "h:mm a")}
+                                )}{!ev.estimated_end && " – "+format(parseISO(ev.end_time), "h:mm a")}
                               </span>
                               {ev.location && totalCols <= 2 && (
                                 <span className="flex items-center gap-0.5 truncate">
@@ -2468,7 +2448,7 @@ function LegislativeEventModal({
             <Clock className="w-4 h-4 text-slate-400 mt-0.5 shrink-0" />
             <div>
               <p className="font-medium text-slate-800">{startFormatted}</p>
-              {endFormatted && (
+              {endFormatted && !event.estimated_end && (
                 <p className="text-slate-500">to {endFormatted}</p>
               )}
             </div>

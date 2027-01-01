@@ -14,12 +14,16 @@ import {
   useLegislativeSession,
 } from "@/lib/LegislativeSessionContext";
 import { cn } from "@/lib/utils";
+import { useLocation, useNavigate } from "react-router-dom";
 
 export default function SessionSelector({
   prominent = false,
   compact = false,
+  integrated = false,
   className,
 }) {
+  const location = useLocation();
+  const navigate = useNavigate();
   const {
     sessions,
     selectedSession,
@@ -28,6 +32,22 @@ export default function SessionSelector({
     isLoading,
     error,
   } = useLegislativeSession();
+
+  function choose(value) {
+    if (Number(value) === selectedSessionId) return;
+    // A deep-linked meeting would otherwise switch back to its original session.
+    if (/^\/MeetingWorkspace\/?$/i.test(location.pathname)) navigate("/Calendar", { replace: true });
+    else if (location.search) {
+      const query = new URLSearchParams(location.search);
+      const linked = [...query.getAll("sessionId"), ...query.getAll("session")];
+      const sameSession = linked.length > 0 && linked.every(id => id === String(value));
+      if (!sameSession) {
+        for (const key of ["meetingId", "meeting", "bill", "sessionId", "session", "version", "q"]) query.delete(key);
+        navigate({pathname: location.pathname, search: query.toString()}, {replace: true});
+      }
+    }
+    setSelectedSessionId(value);
+  }
 
   const groups = sessions.reduce((result, session) => {
     const label = getSessionGroupLabel(session);
@@ -44,7 +64,7 @@ export default function SessionSelector({
       </SelectLabel>
       {group.sessions.map((session) => (
         <SelectItem key={session.session_id} value={String(session.session_id)}>
-          {getSessionDisplayName(session)}
+          {getSessionDisplayName(session)}{integrated && session.bill_count === 0 ? " · Empty archive" : ""}
         </SelectItem>
       ))}
     </SelectGroup>
@@ -53,16 +73,16 @@ export default function SessionSelector({
   if (compact) {
     return (
       <div className={className}>
-        <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-          Session
-        </label>
+        <span className={integrated ? "lp-session-label" : "mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-500"}>
+          {integrated ? "Georgia · Session" : "Session"}
+        </span>
         <Select
           value={selectedSessionId ? String(selectedSessionId) : undefined}
-          onValueChange={setSelectedSessionId}
+          onValueChange={choose}
           disabled={isLoading || !sessions.length || Boolean(error)}
         >
           <SelectTrigger
-            className="h-9 w-full bg-white text-xs"
+            className={integrated ? "lp-session-trigger" : "h-9 w-full bg-white text-xs"}
             aria-label="Select legislative session"
           >
             {isLoading ? (
@@ -114,7 +134,7 @@ export default function SessionSelector({
           ) : (
             <Select
               value={selectedSessionId ? String(selectedSessionId) : undefined}
-              onValueChange={setSelectedSessionId}
+              onValueChange={choose}
               disabled={isLoading || !sessions.length}
             >
               <SelectTrigger
