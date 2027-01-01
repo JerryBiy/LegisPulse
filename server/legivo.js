@@ -1,6 +1,6 @@
 import { Buffer } from "node:buffer";
 import { createClient } from "@supabase/supabase-js";
-import { providerSettings } from "./providers.js";
+import { chatSettings, providerSettings } from "./providers.js";
 import { intents, normalizeBill, queryArgs, scopeMatches, specialist, PROMPT_VERSION } from "../src/lib/legivoEvidence.js";
 import {extractLCNumber} from "../src/services/legiscanMapping.js";
 
@@ -67,7 +67,7 @@ export async function completePublic({env,send,intent,question,profile,sources})
   if(!env.OPENAI_API_KEY)fail(503);
   const base=new URL(env.OPENAI_BASE_URL||"https://api.openai.com/v1");
   if(base.protocol!=="https:"||base.search||base.hash||base.username||base.password)fail(503);
-  const model=env.OPENAI_MODEL||"gpt-4o";
+  const settings=chatSettings(env,1800,0.1);
   const messages=[
     {role:"system",content:[
       "Prepare a neutral Georgia legislative review draft. English. Do not claim actions or offer definitive legal advice.",
@@ -79,7 +79,7 @@ export async function completePublic({env,send,intent,question,profile,sources})
     ].join("\n")},
     {role:"user",content:JSON.stringify({question,profile,sources:sources.map(({title,version,bill,issued,excerpt,session},i)=>({index:i+1,title,version,bill,issued,excerpt,session}))})}
   ];
-  const body=JSON.stringify({messages,model,temperature:0.1,max_tokens:1800,response_format:{type:"json_object"}});
+  const body=JSON.stringify({messages,...settings,response_format:{type:"json_object"}});
   const input=Number(env.PULSE_AI_INPUT_USD_PER_MILLION),output=Number(env.PULSE_AI_OUTPUT_USD_PER_MILLION);
   const priced=Number.isFinite(input)&&input>=0&&Number.isFinite(output)&&output>=0;
   const cap=Number(env.PULSE_AI_MAX_REQUEST_USD);
@@ -101,7 +101,7 @@ export async function completePublic({env,send,intent,question,profile,sources})
   const tokens=Number.isSafeInteger(usage?.total_tokens)?usage.total_tokens:0;
   const cost=priced && Number.isSafeInteger(usage?.prompt_tokens) && Number.isSafeInteger(usage?.completion_tokens)
     ?(input*usage.prompt_tokens+output*usage.completion_tokens)/1e6:null;
-  return {response:parsed,model:model.slice(0,80),tokens,estimate_usd:cost};
+  return {response:parsed,model:settings.model.slice(0,80),tokens,estimate_usd:cost};
 }
 
 export function buildLegivoHandler({env=providerSettings(process.env),authenticate=authenticated,send=fetch,complete=completePublic}={}) {

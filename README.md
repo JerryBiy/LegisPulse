@@ -217,11 +217,13 @@ See `.env.example` for offline settings. Keep the following provider credentials
 SUPABASE_ANON_KEY=your_publishable_key
 LEGISCAN_API_KEY=your_legiscan_key
 OPENAI_API_KEY=your_openai_key
+PULSE_AI_ENABLED=false
 VITE_SUPABASE_URL=https://your-project.supabase.co
 VITE_SUPABASE_ANON_KEY=your_supabase_anon_key
 
 # Optional
-OPENAI_MODEL=gpt-4o-mini
+OPENAI_MODEL=gpt-6-luna
+OPENAI_TRANSCRIBE_MODEL=gpt-transcribe
 OPENAI_BASE_URL=https://api.openai.com/v1
 VITE_LEGIS_GA_LEGISCAN_SESSION_ID=optional_legiscan_session_override
 VITE_LEGIS_GA_SESSION_ID=optional_matching_legis_ga_session_override
@@ -300,7 +302,7 @@ Add these environment variables in your hosting dashboard:
 - `VITE_SUPABASE_ANON_KEY`
 - optional `VITE_LEGIS_GA_LEGISCAN_SESSION_ID` override
 - optional `VITE_LEGIS_GA_SESSION_ID` override
-- optional `OPENAI_MODEL`
+- optional `OPENAI_MODEL` and `OPENAI_TRANSCRIBE_MODEL`
 - optional `OPENAI_BASE_URL`
 
 For the LC scraper (Node host only): `SUPABASE_URL`,

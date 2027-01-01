@@ -20,7 +20,8 @@ The default completion adapter uses the existing OpenAI-compatible provider sett
 | --- | --- |
 | `PULSE_AI_ENABLED=true`, `OPENAI_API_KEY` | Enable optional public analysis. Disabling AI preserves source drafts. |
 | `SUPABASE_URL`, `SUPABASE_ANON_KEY` | Authentication and user-scoped RPC. Matching public build settings are supported. |
-| `OPENAI_MODEL`, `OPENAI_BASE_URL` | Optional configured model and trusted HTTPS API base. Redirects are prohibited. |
+| `OPENAI_MODEL`, `OPENAI_BASE_URL` | Render defaults to `gpt-6-luna` at the OpenAI Chat Completions endpoint. Only use a trusted HTTPS API base. Redirects are prohibited. |
+| `OPENAI_TRANSCRIBE_MODEL` | Browser tab dictation through the Render server uses `gpt-transcribe` by default. The separate Supabase meeting worker has its own settings. |
 | `PULSE_AI_INPUT_USD_PER_MILLION`, `PULSE_AI_OUTPUT_USD_PER_MILLION` | Operator-provided token rates for estimates. Without rates the estimated price is unknown. |
 | `PULSE_AI_MAX_REQUEST_USD` | Optional per-request ceiling. A configured ceiling requires both rates. The preflight uses a conservative input byte estimate and the maximum completion size. |
 | `PULSE_OFFLINE=true` | Blocks live model and connector requests. |

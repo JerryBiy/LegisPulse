@@ -54,6 +54,27 @@ test("Model never receives client evidence, an unauthorized document or a stale 
   assert.equal(calls,0);
 });
 
+test("Default Legivo chat uses a single bounded JSON completion and records the model",async()=>{
+  const send=async(url,options)=>{
+    assert.equal(url,"https://api.openai.com/v1/chat/completions");
+    const request=JSON.parse(options.body);
+    assert.equal(request.model,"gpt-6-luna");
+    assert.equal(request.max_completion_tokens,1800);
+    assert.equal(request.reasoning_effort,"none");
+    assert.equal(request.max_tokens,undefined);
+    assert.equal(request.temperature,undefined);
+    assert.deepEqual(request.response_format,{type:"json_object"});
+    return response({choices:[{finish_reason:"stop",message:{content:JSON.stringify({entries:[entry]})}}],
+      usage:{total_tokens:15,prompt_tokens:10,completion_tokens:5}});
+  };
+  const handler=buildLegivoHandler({env:{...env,OPENAI_MODEL:undefined},authenticate:gateway(),send});
+  const {status,result}=await execute(handler);
+  assert.equal(status,200);
+  assert.equal(result.model,"gpt-6-luna");
+  assert.equal(result.tokens,15);
+  assert.deepEqual(result.entries,[entry]);
+});
+
 test("Bounded adapter retrieves one exact version, checks quotes and allows no actions",async()=>{
   let count=0;
   const send=async(url,options)=>{
