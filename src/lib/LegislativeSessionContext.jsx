@@ -1,63 +1,32 @@
+import { useWorkspace } from "@/lib/WorkspaceContext";
 import {
   createContext,
   useCallback,
   useContext,
-  useEffect,
   useMemo,
   useState,
 } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { getGASessions, isLegiScanConfigured } from "@/services/legiscan";
-import { api } from "@/api/apiClient";
+import { isLegiScanConfigured } from "@/services/legiscan";
+
 import { syncAllBillSessions } from "@/services/billSync";
 import { useAuth } from "@/lib/AuthContext";
 
 const LegislativeSessionContext = createContext(null);
 const STATE = "GA";
-const STORAGE_KEY = `legispulse:selected-session:${STATE}`;
-
-function readStoredSessionId() {
-  try {
-    const value = sessionStorage.getItem(STORAGE_KEY);
-    const parsed = Number(value);
-    return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
-  } catch {
-    return null;
-  }
-}
-
 export function LegislativeSessionProvider({ children }) {
   const queryClient = useQueryClient();
   const { user } = useAuth();
-  const [selectedSessionId, setSelectedSessionIdState] = useState(
-    readStoredSessionId,
-  );
+  const { selected, sessions, change } = useWorkspace();
+  const selectedSessionId = selected.session_id;
+  const isLoading = false;
+  const error = null;
   const [allSessionSyncProgress, setAllSessionSyncProgress] = useState({
     completed: 0,
     currentSession: null,
     skipped: 0,
     total: 0,
   });
-
-  const {
-    data: sessions = [],
-    isLoading,
-    error,
-  } = useQuery({
-    queryKey: ["legislativeSessions", STATE],
-    queryFn: getGASessions,
-    enabled: isLegiScanConfigured(),
-    staleTime: 30 * 60 * 1000,
-    retry: 1,
-  });
-
-  useEffect(() => {
-    if (!sessions.length) return;
-    const storedIsValid = sessions.some(
-      (session) => session.session_id === selectedSessionId,
-    );
-    if (!storedIsValid) setSelectedSessionIdState(sessions[0].session_id);
-  }, [sessions, selectedSessionId]);
 
   const selectedSession = useMemo(
     () =>
@@ -115,7 +84,7 @@ export function LegislativeSessionProvider({ children }) {
           ),
       });
     },
-    enabled: Boolean(user?.id) && sessions.length > 0 && isLegiScanConfigured(),
+    enabled: Boolean(user?.id) && sessions.length > 0 && isLegiScanConfigured() && import.meta.env.VITE_AUTO_SYNC === "true",
     staleTime: Infinity,
     retry: 1,
     refetchOnWindowFocus: false,
@@ -127,57 +96,12 @@ export function LegislativeSessionProvider({ children }) {
     return response.data;
   }, [refetchAllSessions]);
 
-  useEffect(() => {
-    if (!selectedSessionId) return;
-    try {
-      sessionStorage.setItem(STORAGE_KEY, String(selectedSessionId));
-    } catch {
-      // Session storage can be unavailable in privacy-restricted browsers.
+  const setSelectedSessionId = useCallback((id) => {
+    const sid = Number(id);
+    if (sid !== selectedSessionId && sessions.some(s => s.session_id === sid && s.state === STATE)) {
+      change({p_session:sid});
     }
-  }, [selectedSessionId]);
-
-  const setSelectedSessionId = useCallback(
-    (nextId) => {
-      const numericId = Number(nextId);
-      if (!Number.isSafeInteger(numericId) || numericId <= 0) return;
-      setSelectedSessionIdState(numericId);
-      queryClient.invalidateQueries({
-        predicate: (query) =>
-          [
-            "bills",
-            "profile",
-            "trackedBills",
-            "teamBills",
-            "allTeamBills",
-            "allTeamBillNumbers",
-            "sharedTeamBillData",
-            "userBillMeta",
-            "personalBillMeta",
-            "lcTracking",
-            "lcGlobalMap",
-            "committeeBills",
-            "gaCommittees",
-            "gaAllCommittees",
-            "committeeDetails",
-            "legislativeEvents",
-            "legEventsCached",
-            "calendarEvents",
-            "notifications",
-            "notificationUnreadCount",
-            "xAlertUnreadCount",
-            "tweets",
-            "xPosts",
-            "xFeedStatus",
-            "miTranscripts",
-            "miMeetings",
-            "miFavorites",
-            "miAlerts",
-            "miAlertCount",
-          ].includes(query.queryKey[0]),
-      });
-    },
-    [queryClient],
-  );
+  }, [selectedSessionId, sessions, change]);
 
   const value = useMemo(
     () => ({
@@ -195,11 +119,7 @@ export function LegislativeSessionProvider({ children }) {
       lastAllSessionsSyncAt: allSessionSyncResult?.completedAt ?? null,
       syncAllSessions,
       allSessionSyncError,
-      error:
-        error ||
-        (!isLegiScanConfigured()
-          ? new Error("LegiScan API key is not configured.")
-          : null),
+      error,
       isReady: Boolean(selectedSession),
     }),
     [

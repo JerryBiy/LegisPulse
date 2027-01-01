@@ -41,7 +41,7 @@ export default function NewBillsModal({ isOpen, onClose, bills, onViewBill }) {
                       </div>
                       <h3 className="font-bold">{bill.bill_number}</h3>
                       <Badge variant="outline" className="text-xs">
-                        {bill.bill_type.replace(/_/g, " ")}
+                        {(bill.bill_type || "unknown").replace(/_/g, " ")}
                       </Badge>
                     </div>
                     <h4 className="font-medium text-slate-900 mb-2 line-clamp-2">

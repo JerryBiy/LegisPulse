@@ -4,10 +4,7 @@
 
 import { supabase } from "@/lib/supabase";
 
-const OPENAI_API_KEY = import.meta.env.VITE_OPENAI_API_KEY;
-const OPENAI_MODEL = import.meta.env.VITE_OPENAI_MODEL || "gpt-4o";
-const OPENAI_BASE_URL =
-  import.meta.env.VITE_OPENAI_BASE_URL || "https://api.openai.com/v1";
+import { providerRequest } from "@/lib/provider";
 const DEFAULT_STATE = "GA";
 const hydratedBillSessionKeys = new Set();
 
@@ -92,6 +89,8 @@ const TRANSCRIPT_IMMUTABLE_FIELDS = new Set([
   "state",
   "session_id",
   "meeting_id",
+  "team_id",
+  "visibility",
   "created_by",
   "created_at",
   "updated_at",
@@ -111,7 +110,7 @@ const makeBillRef = ({
   legiscanId,
   billNumber,
 }) =>
-  `${state}:${requireSessionId(sessionId)}:${legiscanId || normalizeBillNumber(billNumber)}`;
+  `${state}:${requireSessionId(sessionId)}:${normalizeBillNumber(billNumber)}${legiscanId ? ":" + legiscanId : ""}`;
 
 const makeHydratedBillSessionKey = (userId, state, sessionId) =>
   `${userId}:${state}:${requireSessionId(sessionId)}`;
@@ -231,7 +230,6 @@ export const api = {
       const userId = await getUserId();
       const allowedFields = [
         "name",
-        "email",
         "username",
         "avatar_url",
         "phone_number",
@@ -414,23 +412,7 @@ export const api = {
         const CHUNK_SIZE = 500;
         for (let index = 0; index < bills.length; index += CHUNK_SIZE) {
           const chunk = bills.slice(index, index + CHUNK_SIZE);
-          const { error: cacheError } = await supabase.rpc(
-            "sync_legislative_bill_cache",
-            {
-              p_state: state,
-              p_session_id: sid,
-              p_bills: chunk,
-            },
-          );
-          if (cacheError) {
-            // Preserve the existing user-owned sync path until migration 037
-            // is deployed; the shared cache is an optimization, not a reason
-            // to hide otherwise valid provider results.
-            console.warn(
-              "[Bills] Shared legislative cache update is unavailable.",
-              cacheError,
-            );
-          }
+          // Browser refresh may update only the caller's working copy.
           const { error } = await supabase.rpc("sync_session_bills", {
             p_state: state,
             p_session_id: sid,
@@ -585,29 +567,8 @@ export const api = {
 
       async upsert(session, billCount, state = DEFAULT_STATE) {
         const sid = requireSessionId(session?.session_id);
-        const { data, error } = await supabase
-          .from("bill_session_sync_state")
-          .upsert(
-            {
-              state,
-              session_id: sid,
-              dataset_hash: session?.dataset_hash || null,
-              session_name:
-                session?.session_title || session?.session_name || null,
-              year_start: Number(session?.year_start) || null,
-              year_end: Number(session?.year_end) || null,
-              is_special: Boolean(session?.special),
-              is_prior: Boolean(session?.prior),
-              is_sine_die: Boolean(session?.sine_die),
-              bill_count: Math.max(0, Number(billCount) || 0),
-              last_synced_at: new Date().toISOString(),
-            },
-            { onConflict: "state,session_id" },
-          )
-          .select()
-          .single();
-        if (error) throw error;
-        return data;
+        // Shared freshness is maintained exclusively by trusted ingestion.
+        return { ...session, state, session_id: sid, bill_count: billCount };
       },
     },
 
@@ -1100,105 +1061,16 @@ export const api = {
 
     Team: {
       async getOrCreate() {
-        const userId = await getUserId();
-        const { data: sessionData } = await supabase.auth.getSession();
-        const email = sessionData?.session?.user?.email ?? "";
-
-        // Check for pending invites FIRST — before creating anything
-        // Use RPC to bypass RLS (security definer function)
-        const { data: pending, error: pendingErr } = await supabase.rpc(
-          "get_my_pending_invites",
-        );
-        if (pendingErr)
-          console.error("[Team] get_my_pending_invites error:", pendingErr);
-        if (pending && pending.length > 0) {
-          // Detect current team situation so the UI can show the right warning
-          // Check member role first
-          const { data: currentMembership } = await supabase
-            .from("team_members")
-            .select("team_id, teams(name)")
-            .eq("user_id", userId)
-            .eq("status", "active")
-            .eq("role", "member")
-            .maybeSingle();
-          if (currentMembership?.teams?.name) {
-            return {
-              __pendingInvite: true,
-              __currentTeamName: currentMembership.teams.name,
-              __isOwner: false,
-              __ownedTeamMemberCount: 0,
-            };
-          }
-          // Check owner role
-          const { data: ownedTeam } = await supabase
-            .from("teams")
-            .select("id, name")
-            .eq("created_by", userId)
-            .maybeSingle();
-          if (ownedTeam) {
-            const { count } = await supabase
-              .from("team_members")
-              .select("id", { count: "exact", head: true })
-              .eq("team_id", ownedTeam.id)
-              .eq("status", "active")
-              .eq("role", "member");
-            return {
-              __pendingInvite: true,
-              __currentTeamName: ownedTeam.name,
-              __isOwner: true,
-              __ownedTeamMemberCount: count ?? 0,
-            };
-          }
-          return {
-            __pendingInvite: true,
-            __currentTeamName: null,
-            __isOwner: false,
-            __ownedTeamMemberCount: 0,
-          };
-        }
-
-        // Check if user is an active MEMBER of someone else's team (invited)
-        // This takes priority over ownership so invited users see the shared team
-        const { data: membership, error: memberErr } = await supabase
-          .from("team_members")
-          .select("team_id, teams(*)")
-          .eq("user_id", userId)
-          .eq("status", "active")
-          .eq("role", "member")
-          .maybeSingle();
-        if (memberErr) throw memberErr;
-        if (membership?.teams) return membership.teams;
-
-        // Check if user owns a team
-        const { data: owned, error: ownedErr } = await supabase
-          .from("teams")
-          .select("*")
-          .eq("created_by", userId)
-          .maybeSingle();
-        if (ownedErr) throw ownedErr;
-        if (owned) return owned;
-
-        // Auto-create a new team
-        const firstName = email.split("@")[0] || "My";
-        const { data: newTeam, error } = await supabase
-          .from("teams")
-          .insert({ name: `${firstName}'s Team`, created_by: userId })
-          .select()
-          .single();
+        const {teams, __pendingInvites} = await this.getAll();
+        if (__pendingInvites.length) return { __pendingInvite: true };
+        if (teams.length) return teams[0];
+        const {data, error} = await supabase.rpc("pulse_context");
         if (error) throw error;
-
-        // Add self as owner member
-        await supabase.from("team_members").insert({
-          team_id: newTeam.id,
-          user_id: userId,
-          email,
-          role: "owner",
-          status: "active",
-        });
-        return newTeam;
+        if (data.workspaces.length) return null;
+        return this.createTeam("My Team");
       },
 
-      // Returns ALL teams the user belongs to (as owner or active member).
+      // The selected workspace is the only active team. Other choices come from pulse_context.
       // Also includes a __pendingInvites array when pending invites exist.
       async getAll() {
         const userId = await getUserId();
@@ -1256,19 +1128,14 @@ export const api = {
           p_code: (code ?? "").trim().toUpperCase(),
         });
         if (error) throw error;
-        // Return the full team object
-        const { data: team, error: teamErr } = await supabase
-          .from("teams")
-          .select("*")
-          .eq("id", data)
-          .single();
-        if (teamErr) throw teamErr;
-        return team;
+        // Pending applicants cannot read a team until an owner approves them.
+        return { id: data, status: "pending_approval" };
       },
 
-      async acceptPendingInvites() {
-        const { error } = await supabase.rpc("accept_my_team_invites");
+      async acceptPendingInvites(inviteId) {
+        const { data, error } = await supabase.rpc("accept_workspace_invite", { p_invite:inviteId });
         if (error) throw error;
+        return data;
       },
 
       async getPendingInvites() {
@@ -1296,17 +1163,9 @@ export const api = {
       },
 
       async inviteMember(teamId, email) {
-        const { data, error } = await supabase
-          .from("team_members")
-          .insert({
-            team_id: teamId,
-            email: email.toLowerCase().trim(),
-            role: "member",
-            status: "pending",
-            user_id: null,
-          })
-          .select()
-          .single();
+        const {data, error} = await supabase.rpc("invite_workspace_member", {
+          p_team: teamId, p_email: email
+        });
         if (error) throw error;
         return data;
       },
@@ -1407,7 +1266,7 @@ export const api = {
               session_id: sid,
               added_by: userId,
             },
-            { onConflict: "team_id,state,session_id,bill_number" },
+            { onConflict: "team_id,state,session_id,bill_number", ignoreDuplicates:true },
           );
         if (error) throw error;
       },
@@ -1447,9 +1306,7 @@ export const api = {
       },
 
       /**
-       * Fetch bill data for the given bill_numbers across all team members.
-       * Uses a SECURITY DEFINER RPC so the caller can read bill rows
-       * belonging to other users, but only for bills tracked in their teams.
+       * Fetch a projection of official fields for the selected team.
        */
       async getSharedTeamBillData(billNumbers, sessionId, state = DEFAULT_STATE) {
         if (!billNumbers || billNumbers.length === 0) return [];
@@ -1594,21 +1451,34 @@ export const api = {
       /** Upload a file to Supabase Storage, returns { url, name, type, size }. */
       async uploadFile(teamId, file) {
         const userId = await getUserId();
-        const ext = file.name.split(".").pop();
-        const path = `${userId}/${teamId}/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
+        if (file.size > 10 * 1024 * 1024) throw new Error("File exceeds 10 MB.");
+        const ext = file.name.match(/\.([a-z0-9]{1,12})$/i)?.[1] || "bin";
+        const path = [userId, teamId, crypto.randomUUID() + "." + ext].join("/");
         const { error } = await supabase.storage
           .from("team-chat-files")
-          .upload(path, file, { cacheControl: "3600", upsert: false });
+          .upload(path, file, { cacheControl: "0", upsert: false });
         if (error) throw error;
-        const { data: urlData } = supabase.storage
-          .from("team-chat-files")
-          .getPublicUrl(path);
         return {
-          url: urlData.publicUrl,
+          url: path,
           name: file.name,
           type: file.type,
           size: file.size,
         };
+      },
+
+      async downloadFile(msg) {
+        // Resolve the legacy public URL locally, then use authenticated Storage.
+        const path = String(msg.attachment_url || "").replace(
+          /^https:\/\/[^/]+\/storage\/v1\/object\/public\/team-chat-files\//, "",
+        );
+        const [author, team, filename, extra] = path.split("/");
+        if (author !== msg.user_id || team !== msg.team_id || extra !== undefined ||
+            !filename || filename === "." || filename === ".." || /[?#\\%]/.test(filename)) {
+          throw new Error("Unknown attachment path.");
+        }
+        const {data,error} = await supabase.storage.from("team-chat-files").download(path);
+        if (error) throw error;
+        return data;
       },
 
       /** Send a message with optional attachment. */
@@ -1670,66 +1540,8 @@ export const api = {
   integrations: {
     Core: {
       async InvokeLLM(params) {
-        if (!OPENAI_API_KEY) {
-          throw new Error(
-            "AI is not configured. Add VITE_OPENAI_API_KEY to your .env file.",
-          );
-        }
-
         const expectsJson = Boolean(params?.response_json_schema);
-        const systemPrompt = expectsJson
-          ? "You are a helpful policy analysis assistant. Return ONLY valid JSON matching the requested schema. Do not include markdown fences or extra commentary."
-          : "You are a helpful policy analysis assistant.";
-
-        console.groupCollapsed("[AI Debug] Outgoing OpenAI request");
-        console.log("Model", OPENAI_MODEL);
-        console.log("Base URL", OPENAI_BASE_URL);
-        console.log("Temperature", params?.temperature ?? 0.2);
-        console.log("Expects JSON", expectsJson);
-        console.log(
-          "User prompt length",
-          typeof params?.prompt === "string" ? params.prompt.length : 0,
-        );
-        console.log(
-          "User prompt preview (start)",
-          typeof params?.prompt === "string"
-            ? params.prompt.slice(0, 2000)
-            : "",
-        );
-        console.log(
-          "User prompt preview (end)",
-          typeof params?.prompt === "string"
-            ? params.prompt.length > 2000
-              ? params.prompt.slice(-2000)
-              : params.prompt
-            : "",
-        );
-        console.groupEnd();
-
-        const response = await fetch(`${OPENAI_BASE_URL}/chat/completions`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${OPENAI_API_KEY}`,
-          },
-          body: JSON.stringify({
-            model: OPENAI_MODEL,
-            temperature: params?.temperature ?? 0.2,
-            response_format: expectsJson ? { type: "json_object" } : undefined,
-            messages: [
-              { role: "system", content: systemPrompt },
-              { role: "user", content: params?.prompt || "" },
-            ],
-          }),
-        });
-
-        if (!response.ok) {
-          const errorText = await response.text();
-          throw new Error(
-            `LLM request failed (${response.status}): ${errorText.slice(0, 300)}`,
-          );
-        }
-
+        const response = await providerRequest("analysis", {prompt:params?.prompt,structured:expectsJson});
         const responseData = await response.json();
         const content = responseData?.choices?.[0]?.message?.content || "";
 
@@ -1992,65 +1804,6 @@ export const api = {
       return data?.legislation_id ?? null;
     },
 
-    /**
-     * Update the GLOBAL bill_lc_history for the given entries.
-     * Detects changes against whatever is currently in the global
-     * table (NOT the user's per-user row), so the first user to
-     * sync wins and everyone else gets the notification.
-     */
-    async _updateGlobalHistory(entries, sessionId, state = DEFAULT_STATE) {
-      if (!entries?.length) return [];
-      const sid = requireSessionId(sessionId);
-      const now = new Date().toISOString();
-      const billNumbers = entries
-        .filter((e) => e.lc_number)
-        .map((e) => e.bill_number);
-      if (!billNumbers.length) return [];
-
-      const { data: existingRows, error: readErr } = await supabase
-        .from("bill_lc_history")
-        .select("bill_number, current_lc, previous_lc, lc_changed_at")
-        .eq("state", state)
-        .eq("session_id", sid)
-        .in("bill_number", billNumbers);
-      if (readErr) throw readErr;
-
-      const existingMap = {};
-      for (const r of existingRows ?? []) existingMap[r.bill_number] = r;
-
-      const upserts = [];
-      const changes = [];
-      for (const { bill_number, lc_number } of entries) {
-        if (!lc_number) continue;
-        const ex = existingMap[bill_number];
-        const oldLc = ex?.current_lc ?? null;
-        const isChange = oldLc !== null && oldLc !== lc_number;
-        upserts.push({
-          state,
-          session_id: sid,
-          bill_number,
-          current_lc: lc_number,
-          previous_lc: isChange ? oldLc : (ex?.previous_lc ?? null),
-          lc_changed_at: isChange ? now : (ex?.lc_changed_at ?? null),
-          updated_at: now,
-        });
-        if (isChange) {
-          changes.push({
-            bill_number,
-            previous_lc: oldLc,
-            current_lc: lc_number,
-          });
-        }
-      }
-      if (!upserts.length) return changes;
-
-      const { error: upErr } = await supabase
-        .from("bill_lc_history")
-        .upsert(upserts, { onConflict: "state,session_id,bill_number" });
-      if (upErr) throw upErr;
-      return changes;
-    },
-
     /** Upsert LC tracking for a single bill. */
     async upsert(billNumber, newLc, sessionId, state = DEFAULT_STATE) {
       if (!newLc) return;
@@ -2062,18 +1815,14 @@ export const api = {
     },
 
     /**
-     * Batch upsert LC numbers. Writes to the global history (where
-     * change detection actually happens, cross-user) and bumps the
-     * per-user row's `last_checked`. Ack state (`change_seen`,
-     * `change_seen_at`) is left untouched — it belongs to the user,
-     * not the syncing event.
+     * Update only the current user’s last check. Acknowledgment belongs to the user.
      */
     async batchUpsert(entries, sessionId, state = DEFAULT_STATE) {
       const userId = await getUserId();
       const sid = requireSessionId(sessionId);
       const now = new Date().toISOString();
 
-      await this._updateGlobalHistory(entries, sid, state);
+      // Only the trusted LC scheduler publishes global change history.
 
       const trackingPayloads = entries
         .filter((e) => e.lc_number)
@@ -2146,7 +1895,7 @@ export const api = {
 
   // ─── Meeting Intelligence ──────────────────────────────────────────────────
   // Transcription + AI analysis of public legislative meetings. Transcript and
-  // segment rows are shared (public meetings); favorites and alerts are per-user.
+  // segment visibility follows each recording. Favorites and alerts are personal.
   meetingIntel: {
     transcripts: {
       /** List all transcripts, newest first. */
@@ -2172,6 +1921,8 @@ export const api = {
           .eq("state", state)
           .eq("session_id", sid)
           .eq("meeting_id", meetingId)
+          .order("visibility", { ascending: true })
+          .limit(1)
           .maybeSingle();
         if (error) throw error;
         return data ?? null;
@@ -2462,16 +2213,15 @@ export const api = {
     /** Fetch persisted legislative events within a date range. */
     async list(startDate, endDate, sessionId, state = DEFAULT_STATE) {
       const sid = requireSessionId(sessionId);
-      const { data, error } = await supabase
-        .from("legislative_events")
-        .select("*")
-        .eq("state", state)
-        .eq("session_id", sid)
-        .gte("start_time", startDate)
-        .lte("start_time", endDate)
-        .order("start_time", { ascending: true });
-      if (error) throw error;
-      return (data ?? []).map(this._fromRow);
+      const read = table => supabase.from(table).select("*").eq("state",state).eq("session_id",sid)
+        .gte("start_time",startDate).lte("start_time",endDate).order("start_time",{ascending:true});
+      const [official, personal] = await Promise.all([read("legislative_events"),read("meeting_observations")]);
+      if (official.error || personal.error) throw official.error || personal.error;
+      const events = new Map((official.data ?? []).map(row=>[row.id,row]));
+      for (const row of personal.data ?? []) {
+        if (row.id.startsWith("openstates:")) events.set(row.data.id,row.data);
+      }
+      return [...events.values()].sort((a,b)=>Date.parse(a.start_time)-Date.parse(b.start_time)).map(this._fromRow);
     },
 
     /**
@@ -2508,8 +2258,9 @@ export const api = {
         updated_at: now,
       }));
       const { error } = await supabase
-        .from("legislative_events")
-        .upsert(rows, { onConflict: "id" });
+        .from("meeting_observations")
+        .upsert(rows.map(data=>({id:"openstates:"+data.id, state,session_id:sid,start_time:data.start_time,data})),
+          { onConflict: "user_id,state,session_id,id" });
       if (error) throw error;
     },
   },

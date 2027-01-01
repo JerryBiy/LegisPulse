@@ -32,7 +32,7 @@
 //   OPENAI_API_KEY        required if STT_PROVIDER=openai
 //   OPENAI_TRANSCRIBE_MODEL  default "whisper-1"
 //   DEEPGRAM_API_KEY      required if STT_PROVIDER=deepgram
-//   TRANSCRIBE_SHARED_SECRET  optional; if set, callers must send it as
+//   TRANSCRIBE_SHARED_SECRET  required in the worker and Edge environment as
 //                             `x-transcribe-secret` header.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
@@ -101,9 +101,9 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
 
-  // Optional shared-secret gate for the worker.
+  // Mandatory shared-secret gate for the worker.
   const requiredSecret = Deno.env.get("TRANSCRIBE_SHARED_SECRET");
-  if (requiredSecret && req.headers.get("x-transcribe-secret") !== requiredSecret) {
+  if (!requiredSecret || req.headers.get("x-transcribe-secret") !== requiredSecret) {
     return json({ error: "unauthorized" }, 401);
   }
 
@@ -118,10 +118,21 @@ Deno.serve(async (req) => {
   const audioB64 = payload.audio_base64 as string;
   const mime = (payload.mime as string) || "audio/webm";
   const seq = Number(payload.seq ?? 0);
-  if (!transcriptId || !audioB64) {
+  if (typeof transcriptId !== "string" || !/^[0-9a-f-]{36}$/i.test(transcriptId) ||
+      typeof audioB64 !== "string" || !audioB64 || audioB64.length > 8_000_000 ||
+      !Number.isSafeInteger(seq) || seq < 0 || !["audio/webm","audio/ogg","audio/mpeg","audio/wav"].includes(mime)) {
     return json({ error: "transcript_id and audio_base64 are required" }, 400);
   }
 
+  const supabase = createClient(
+    Deno.env.get("SUPABASE_URL")!,
+    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+  );
+  const authorized = async () => {
+    const { data, error } = await supabase.rpc("pulse_worker_authorized", { p_id: transcriptId });
+    return !error && data === true;
+  };
+  if (!await authorized()) return json({ error: "Job unavailable" }, 403);
   const provider = (Deno.env.get("STT_PROVIDER") || "openai").toLowerCase();
   let text = "";
   try {
@@ -130,17 +141,12 @@ Deno.serve(async (req) => {
       provider === "deepgram"
         ? await transcribeDeepgram(bytes, mime)
         : await transcribeOpenAI(bytes, mime);
-  } catch (err) {
-    return json({ error: `transcription failed: ${(err as Error).message}` }, 502);
+  } catch {
+    return json({ error: "Transcription unavailable" }, 502);
   }
 
   if (!text) return json({ ok: true, text: "", skipped: "empty" });
-
-  const supabase = createClient(
-    Deno.env.get("SUPABASE_URL")!,
-    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
-  );
-
+  if (!await authorized()) return json({ error: "Job unavailable" }, 403);
   // Insert the segment.
   const { error: segErr } = await supabase
     .from("meeting_transcript_segments")
@@ -151,7 +157,7 @@ Deno.serve(async (req) => {
       end_ms: payload.end_ms ?? null,
       text,
     });
-  if (segErr) return json({ error: `segment insert: ${segErr.message}` }, 500);
+  if (segErr) return json({ error: "Segment unavailable" }, 500);
 
   // Append to the denormalized transcript_text + mark live.
   const { data: row } = await supabase
@@ -163,7 +169,7 @@ Deno.serve(async (req) => {
   await supabase
     .from("meeting_transcripts")
     .update({ transcript_text: merged, status: "live" })
-    .eq("id", transcriptId);
+    .eq("id", transcriptId).eq("status","live");
 
   return json({ ok: true, text });
 });

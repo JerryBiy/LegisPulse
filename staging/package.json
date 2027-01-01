@@ -1,0 +1,12 @@
+{
+  "name": "legispulse-local-staging",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test rls.test.mjs",
+    "start": "node local.mjs"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "0.3.16"
+  }
+}

@@ -12,12 +12,12 @@ YouTube live ──yt-dlp──▶ ffmpeg (20s webm/opus chunks) ──HTTP─�
 ## Prerequisites (done once)
 
 1. Run migrations `029` and `030`.
-2. Deploy the Edge Function and set its STT secrets:
+2. On an approved isolated host only, configure the mandatory shared secret before enabling the function. The worker authenticates with the shared secret and uses the project URL. The function rechecks the recording in PostgreSQL. Never send the service key to the HTTP endpoint.
    ```bash
-   supabase functions deploy transcribe-meeting
+   supabase functions deploy transcribe-meeting --no-verify-jwt
    supabase secrets set STT_PROVIDER=deepgram DEEPGRAM_API_KEY=...
    # or: supabase secrets set STT_PROVIDER=openai OPENAI_API_KEY=sk-...
-   # optional shared secret (set the SAME value on the worker):
+   # required shared secret (set the SAME value on the worker):
    supabase secrets set TRANSCRIBE_SHARED_SECRET=$(openssl rand -hex 24)
    ```
    > For long live meetings, **Deepgram is cheaper/faster** than Whisper. Either works.
@@ -28,8 +28,7 @@ YouTube live ──yt-dlp──▶ ffmpeg (20s webm/opus chunks) ──HTTP─�
 |-----|----------|-------|
 | `SUPABASE_URL` | ✅ | your project URL |
 | `SUPABASE_SERVICE_ROLE_KEY` | ✅ | service role (server-only secret) |
-| `EDGE_FUNCTION_URL` | – | defaults to `${SUPABASE_URL}/functions/v1/transcribe-meeting` |
-| `TRANSCRIBE_SHARED_SECRET` | – | must match the Edge Function secret if you set one |
+| `TRANSCRIBE_SHARED_SECRET` | ✅ | must match the Edge Function secret |
 | `SEGMENT_SECONDS` | – | chunk length, default `20` |
 | `POLL_INTERVAL_MS` | – | how often to look for requested meetings, default `15000` |
 

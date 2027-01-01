@@ -6,16 +6,9 @@ export default defineConfig({
   logLevel: "info", // Suppress warnings, only show errors
   plugins: [react()],
   server: {
-    host: "0.0.0.0",
+    host: "127.0.0.1",
     port: process.env.PORT || 4000,
-    allowedHosts: ["legispulse.onrender.com", ".onrender.com"],
-    proxy: {
-      "/api/openstates-graphql": {
-        target: "https://openstates.org",
-        changeOrigin: true,
-        rewrite: (path) => "/graphql",
-      },
-    },
+    proxy: { "/api/providers": "http://127.0.0.1:4001" },
   },
   resolve: {
     alias: {

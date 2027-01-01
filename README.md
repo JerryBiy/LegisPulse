@@ -1,3 +1,5 @@
+> **Phase 1 · Local staging**  See [the staging guide](docs/phase-1/Guide.md) before running anything. The original deployment notes below describe the legacy app. Never replay historical migrations against an existing project.
+
 # LegisPulse
 
 LegisPulse tracks Georgia legislative bills and provides AI-generated bill analysis. Built for Georgia legislative staff and advocates to monitor bill activity, track legislation of interest, share bills with teammates, and get instant AI summaries of bill changes.
@@ -111,7 +113,7 @@ Real-time chat embedded in the Team page. All operations use `SECURITY DEFINER` 
 
 ### Storage
 
-Attachments are uploaded to a Supabase Storage bucket named `team-chat-files`. Storage policies allow any authenticated user to upload, anyone to read, and only the uploader to delete their own files.
+Chat attachments use the private `team-chat-files` bucket. Downloads require an active workspace and a matching retained message.
 
 ### Migrations
 
@@ -158,7 +160,7 @@ Every bill on legis.ga.gov carries an internal **LC (Legislative Counsel) number
 | `POST /api/lc-recheck?budget=0`  | Run unbounded (full backfill of every bill)                       |
 | `POST /api/lc-recheck?budget=ms` | Run with a custom wall-clock budget in milliseconds               |
 
-- Protected by an `x-recheck-secret` request header when `LC_RECHECK_SECRET` is set.
+- Protected by an `x-recheck-secret` request header with mandatory `LC_RECHECK_SECRET`.
 - A scheduler (`startLcRecheckScheduler`) runs an unbounded pass ~20 s after boot and then every `LC_RECHECK_INTERVAL_MS` (default 1 hour). Concurrent runs are serialised — a second call returns `{ skipped: true, reason: "already running" }`.
 - Also proxies `POST /api/openstates-graphql` → `https://openstates.org/graphql`.
 
@@ -196,7 +198,7 @@ The authoritative version list (with exact LC numbers and chamber labels) comes 
 - React 18 + Vite
 - Tailwind CSS + Radix UI (shadcn/ui components)
 - **Supabase** — PostgreSQL database + Row Level Security + Auth + Realtime + Storage
-- **@tanstack/react-query** — client-side data caching (5-minute stale time, shared cache keys)
+- **@tanstack/react-query** — client-side data caching (separate query clients by selected context)
 - **@emoji-mart/react** — emoji picker for team chat
 - **Node HTTP server** (`server.js`) — serves the static build, proxies OpenStates GraphQL, and hosts the LC-recheck scraper/scheduler (`server/lcRecheck.js`)
 - **LegiScan API** — bill master lists, sponsors, and version text
@@ -205,17 +207,18 @@ The authoritative version list (with exact LC numbers and chamber labels) comes 
 
 ## Environment Variables
 
-Create a local `.env` file (gitignored):
+See `.env.example` for offline settings. Keep the following provider credentials only on the server. Only `VITE_` settings belong to the browser build.
 
 ```env
-VITE_LEGISCAN_API_KEY=your_legiscan_key
-VITE_OPENAI_API_KEY=your_openai_key
+SUPABASE_ANON_KEY=your_publishable_key
+LEGISCAN_API_KEY=your_legiscan_key
+OPENAI_API_KEY=your_openai_key
 VITE_SUPABASE_URL=https://your-project.supabase.co
 VITE_SUPABASE_ANON_KEY=your_supabase_anon_key
 
 # Optional
-VITE_OPENAI_MODEL=gpt-4o-mini
-VITE_OPENAI_BASE_URL=https://api.openai.com/v1
+OPENAI_MODEL=gpt-4o-mini
+OPENAI_BASE_URL=https://api.openai.com/v1
 VITE_LEGIS_GA_LEGISCAN_SESSION_ID=optional_legiscan_session_override
 VITE_LEGIS_GA_SESSION_ID=optional_matching_legis_ga_session_override
 ```
@@ -351,14 +354,14 @@ The Vite static build can deploy to **Vercel** or **Netlify**. However, the **LC
 
 Add these environment variables in your hosting dashboard:
 
-- `VITE_LEGISCAN_API_KEY`
-- `VITE_OPENAI_API_KEY`
+- `LEGISCAN_API_KEY`
+- `OPENAI_API_KEY`
 - `VITE_SUPABASE_URL`
 - `VITE_SUPABASE_ANON_KEY`
 - optional `VITE_LEGIS_GA_LEGISCAN_SESSION_ID` override
 - optional `VITE_LEGIS_GA_SESSION_ID` override
-- optional `VITE_OPENAI_MODEL`
-- optional `VITE_OPENAI_BASE_URL`
+- optional `OPENAI_MODEL`
+- optional `OPENAI_BASE_URL`
 
 For the LC scraper (Node host only): `SUPABASE_URL`,
 `SUPABASE_SERVICE_ROLE_KEY`, `LEGISCAN_SESSION_ID`,
@@ -367,7 +370,7 @@ For the LC scraper (Node host only): `SUPABASE_URL`,
 
 ## Security Warning (Important)
 
-Because this is a Vite client app, all `VITE_*` variables are bundled into the client bundle and visible to end users. Supabase Row Level Security ensures each user can only read and write their own data even if the anon key is exposed. For the OpenAI key, consider moving AI calls to a backend/serverless function for production use.
+Only publishable configuration may use the `VITE_` prefix. Serve `/api/providers/*` from the authenticated Node backend on the same origin. The staging preview disables all providers.
 
 ## Project Structure (high level)
 

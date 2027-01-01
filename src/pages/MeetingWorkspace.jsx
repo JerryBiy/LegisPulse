@@ -53,39 +53,38 @@ const teamList = (result) => result?.teams ?? [];
 function NoteEditor({ bill, meeting, workspace, sessionId, state, teams }) {
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  const [visibility, setVisibility] = useState("private");
+  const teamId = visibility === "team" ? teams[0]?.id : null;
   const noteKey = [
     "meetingNote",
+    teamId,
     state,
     sessionId,
     meeting.id,
     bill.bill_number,
   ];
-  const { data: note, isLoading } = useQuery({
+  const { data: note, isLoading, isError } = useQuery({
     queryKey: noteKey,
     queryFn: () =>
-      meetingNotes.getMine(meeting.id, bill.bill_number, sessionId, state),
+      meetingNotes.getMine(meeting.id, bill.bill_number, sessionId, state, teamId),
   });
   const [body, setBody] = useState("");
-  const [visibility, setVisibility] = useState("private");
-  const [teamId, setTeamId] = useState("");
+
   const [hydrated, setHydrated] = useState(false);
   const [dirty, setDirty] = useState(false);
   const lastSavedRef = useRef("");
   const lastAttemptRef = useRef("");
 
   useEffect(() => {
-    if (isLoading || hydrated) return;
+    if (isLoading || isError || hydrated) return;
     setBody(note?.body_html ?? "");
-    setVisibility(note?.visibility ?? "private");
-    setTeamId(note?.team_id ?? teams[0]?.id ?? "");
     lastSavedRef.current = JSON.stringify({
       body: note?.body_html ?? "",
-      visibility: note?.visibility ?? "private",
-      teamId: note?.team_id ?? teams[0]?.id ?? "",
+      visibility, teamId,
     });
     lastAttemptRef.current = lastSavedRef.current;
     setHydrated(true);
-  }, [hydrated, isLoading, note, teams]);
+  }, [hydrated, isLoading, note, teams, teamId, visibility, isError]);
 
   const saveMutation = useMutation({
     mutationFn: (/** @type {boolean} */ silent) => {
@@ -145,7 +144,8 @@ function NoteEditor({ bill, meeting, workspace, sessionId, state, teams }) {
     setDirty(true);
   };
 
-  if (isLoading) {
+  if (isError) return <p role="alert">Note unavailable. Recheck access before editing.</p>;
+  if (isLoading || !hydrated) {
     return (
       <div className="flex items-center gap-2 py-6 text-sm text-slate-500">
         <Loader2 className="h-4 w-4 animate-spin" /> Loading note…
@@ -165,32 +165,35 @@ function NoteEditor({ bill, meeting, workspace, sessionId, state, teams }) {
         <div className="flex flex-wrap items-center gap-2">
           <select
             className="h-9 rounded-md border border-slate-200 bg-white px-3 text-sm"
+            aria-label="Note scope"
+            disabled={dirty || saveMutation.isPending}
             value={visibility}
             onChange={(event) => {
+              setHydrated(false);
+              setBody("");
               setVisibility(event.target.value);
-              if (event.target.value === "team" && !teamId) {
-                setTeamId(teams[0]?.id ?? "");
-              }
-              setDirty(true);
             }}
           >
             <option value="private">Private</option>
             <option value="team" disabled={!teams.length}>
-              Share with Team
+              Team note
             </option>
           </select>
-          {visibility === "team" && (
-            <select
-              className="h-9 rounded-md border border-slate-200 bg-white px-3 text-sm"
-              value={teamId}
-              onChange={markChanged(setTeamId)}
-            >
-              {teams.map((team) => (
-                <option key={team.id} value={team.id}>
-                  {team.name}
-                </option>
-              ))}
-            </select>
+          {visibility === "private" && teams[0] && body && (
+            <Button variant="outline" disabled={dirty || saveMutation.isPending} onClick={async () => {
+              const target = teams[0];
+              if (!window.confirm("Share a copy of this saved note with " + target.name + "?")) return;
+              try {
+                const current = await meetingNotes.getMine(meeting.id, bill.bill_number, sessionId, state, target.id);
+                if (current) throw Error("A team note already exists. Open Team note to edit it.");
+                await meetingNotes.save({...note, visibility:"team", team_id:target.id},sessionId,state,true);
+                queryClient.invalidateQueries({queryKey:["teamMeetingNotes"]});
+                queryClient.invalidateQueries({queryKey:["meetingNote"]});
+                toast({title:"Saved a shared copy for " + target.name});
+              } catch (error) {
+                toast({title:"Could not share", description:error.message, variant:"destructive"});
+              }
+            }}>Share copy</Button>
           )}
           <Button
             size="sm"
@@ -207,6 +210,7 @@ function NoteEditor({ bill, meeting, workspace, sessionId, state, teams }) {
         </div>
       </div>
       <RichTextEditor
+        key={visibility}
         value={body}
         onChange={markChanged(setBody)}
         minHeight={180}

@@ -1,3 +1,4 @@
+import { WorkspaceBoundary } from "@/lib/WorkspaceContext";
 import { Toaster } from "@/components/ui/toaster";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClientInstance } from "@/lib/query-client";
@@ -48,7 +49,7 @@ const AuthenticatedApp = () => {
 
   // Render the main app
   return (
-    <LegislativeSessionProvider>
+    <WorkspaceBoundary><LegislativeSessionProvider>
       <Routes>
         <Route
           path="/"
@@ -71,7 +72,7 @@ const AuthenticatedApp = () => {
         ))}
         <Route path="*" element={<PageNotFound />} />
       </Routes>
-    </LegislativeSessionProvider>
+    </LegislativeSessionProvider></WorkspaceBoundary>
   );
 };
 

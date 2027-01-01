@@ -1,3 +1,4 @@
+import { useWorkspace } from "@/lib/WorkspaceContext";
 import React, { useState, useCallback, useEffect, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/apiClient";
@@ -17,6 +18,7 @@ import TeamSection from "@/components/TeamSection";
 
 export default function Team() {
   const queryClient = useQueryClient();
+  const { change, workspaces, selected, team:activeWorkspace, visitKey } = useWorkspace();
 
   // ── Create / Join form state ───────────────────────────────────────────────
   const [newTeamName, setNewTeamName] = useState("");
@@ -65,10 +67,10 @@ export default function Team() {
 
   // ── Mark team page visit (for unread chat badge in nav) ────────────────────
   useEffect(() => {
-    localStorage.setItem("team-page-last-visit", new Date().toISOString());
+    localStorage.setItem(visitKey, new Date().toISOString());
     // Refresh the notification badge since we're now on the page
     queryClient.invalidateQueries({ queryKey: ["teamNotifications"] });
-  }, [queryClient]);
+  }, [queryClient, visitKey]);
 
   // ── Load ALL teams + pending invites ───────────────────────────────────────
   const { data: allTeamData, isLoading } = useQuery({
@@ -116,11 +118,13 @@ export default function Team() {
   const [isAccepting, setIsAccepting] = useState(false);
   const [acceptError, setAcceptError] = useState("");
 
-  const handleAcceptInvite = async () => {
+  const personal = workspaces.length > 0 && !selected.team_id;
+  const handleAcceptInvite = async (invite) => {
     setIsAccepting(true);
     setAcceptError("");
     try {
-      await api.entities.Team.acceptPendingInvites();
+      const teamId = await api.entities.Team.acceptPendingInvites(invite.id);
+      await change({p_team:teamId});
       await queryClient.refetchQueries({ queryKey: ["allTeams"] });
       queryClient.invalidateQueries({ queryKey: ["teamNotifications"] });
     } catch (err) {
@@ -150,7 +154,8 @@ export default function Team() {
     setCreatingTeam(true);
     setCreateTeamError("");
     try {
-      await api.entities.Team.createTeam(newTeamName);
+      const created = await api.entities.Team.createTeam(newTeamName);
+      await change({p_team:created.id});
       await queryClient.refetchQueries({ queryKey: ["allTeams"] });
       setNewTeamName("");
       setShowCreateJoin(false);
@@ -211,8 +216,8 @@ export default function Team() {
             </h1>
             <p className="text-slate-600 mt-1">
               {hasTeams
-                ? `You are in ${teams.length} team${teams.length !== 1 ? "s" : ""}`
-                : "Create a new team or join an existing one"}
+                ? `Showing ${activeWorkspace?.name || "selected office"}`
+                : personal ? "Personal workspace" : "Create a new team or join an existing one"}
             </p>
           </div>
           {hasTeams && (
@@ -252,7 +257,7 @@ export default function Team() {
                       <Button
                         size="sm"
                         className="bg-blue-600 hover:bg-blue-700 gap-1"
-                        onClick={handleAcceptInvite}
+                        onClick={() => handleAcceptInvite(invite)}
                         disabled={isAccepting}
                       >
                         {isAccepting ? (
@@ -346,10 +351,10 @@ export default function Team() {
                     <Users className="w-8 h-8 text-slate-500" />
                   </div>
                   <h2 className="text-2xl font-bold text-slate-900">
-                    No Team Yet
+                    {personal ? "Choose an office" : "No Team Yet"}
                   </h2>
                   <p className="text-slate-500 text-sm">
-                    Create a new team or join an existing one with a team code.
+                    {personal ? "Select an office above to see its team, bills, and messages." : "Create a new team or join an existing one with a team code."}
                   </p>
                 </div>
               )}
@@ -447,9 +452,7 @@ export default function Team() {
           <TeamSection
             key={team.id}
             team={team}
-            onLeave={() =>
-              queryClient.refetchQueries({ queryKey: ["allTeams"] })
-            }
+            onLeave={() => change({p_team:null})}
             defaultOpen={teams.length === 1}
           />
         ))}

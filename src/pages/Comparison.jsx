@@ -508,8 +508,7 @@ export default function Comparison() {
       {!configured && (
         <Card className="border-amber-200 bg-amber-50">
           <CardContent className="p-4 text-sm text-amber-800">
-            LegiScan is not configured. Add <code>VITE_LEGISCAN_API_KEY</code>{" "}
-            to your environment to enable bill comparison.
+            LegiScan is disabled. Ask your administrator to enable bill comparison.
           </CardContent>
         </Card>
       )}

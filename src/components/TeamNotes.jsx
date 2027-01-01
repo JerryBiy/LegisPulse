@@ -195,7 +195,7 @@ export default function TeamNotes({ team }) {
         <div className="rounded-xl border border-dashed p-12 text-center">
           <NotebookPen className="mx-auto mb-3 h-9 w-9 text-slate-300" />
           <p className="font-medium text-slate-700">No shared meeting notes match these filters</p>
-          <p className="mt-1 text-sm text-slate-500">Notes appear here as soon as an author selects “Share with Team.”</p>
+          <p className="mt-1 text-sm text-slate-500">Notes appear here when an author shares a copy or saves a team note.</p>
         </div>
       ) : (
         <div className="space-y-3">

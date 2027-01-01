@@ -1,7 +1,8 @@
 import { createServer } from "node:http";
-import { request as httpsRequest } from "node:https";
+import { buildProviderHandler } from "./server/providers.js";
+const provider = buildProviderHandler();
 import { readFileSync, existsSync, statSync } from "node:fs";
-import { join, extname } from "node:path";
+import { join, extname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runLcRecheck, startLcRecheckScheduler } from "./server/lcRecheck.js";
 import { runXFeedSync, startXFeedScheduler } from "./server/xFeedSync.js";
@@ -85,42 +86,22 @@ function serveFile(filePath, res) {
 }
 
 const server = createServer((req, res) => {
-  const url = new URL(req.url, `http://localhost:${PORT}`);
-  let pathname = decodeURIComponent(url.pathname);
-
-  // Proxy /api/openstates-graphql → https://openstates.org/graphql
-  if (pathname === "/api/openstates-graphql") {
-    let body = "";
-    req.on("data", (chunk) => (body += chunk));
-    req.on("end", () => {
-      const proxyReq = httpsRequest(
-        "https://openstates.org/graphql",
-        {
-          method: req.method,
-          headers: {
-            ...req.headers,
-            host: "openstates.org",
-          },
-        },
-        (proxyRes) => {
-          res.writeHead(proxyRes.statusCode, proxyRes.headers);
-          proxyRes.pipe(res);
-        },
-      );
-      proxyReq.on("error", (err) => {
-        console.error("Proxy error:", err.message);
-        res.writeHead(502, { "Content-Type": "application/json" });
-        res.end(JSON.stringify({ error: "Bad Gateway" }));
-      });
-      proxyReq.end(body);
-    });
+  let url, pathname;
+  try {
+    url = new URL(req.url, "http://localhost");
+    pathname = decodeURIComponent(url.pathname);
+    if (pathname.includes("\0")) throw new Error();
+  } catch {
+    res.writeHead(400).end();
     return;
+  }
+  if (pathname.startsWith("/api/providers/") || pathname==="/api/openstates-graphql") {
+    return provider(req,res,pathname.split("/").at(-1));
   }
 
   // Manual / external trigger for the LC-number background scan.
   //   POST /api/lc-recheck            → run (default 90s budget), return summary
-  //   POST /api/lc-recheck?budget=0   → run unbounded (full backfill)
-  // Protected by the x-recheck-secret header when LC_RECHECK_SECRET is set.
+  // Protected by the x-recheck-secret header and a required LC_RECHECK_SECRET.
   if (pathname === "/api/lc-recheck") {
     if (req.method !== "POST") {
       res.writeHead(405, { "Content-Type": "application/json" });
@@ -128,14 +109,14 @@ const server = createServer((req, res) => {
       return;
     }
     const expected = process.env.LC_RECHECK_SECRET;
-    if (expected && req.headers["x-recheck-secret"] !== expected) {
+    if (!expected || process.env.PULSE_OFFLINE === "true" || req.headers["x-recheck-secret"] !== expected) {
       res.writeHead(401, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ error: "Unauthorized" }));
       return;
     }
     const budgetParam = url.searchParams.get("budget");
     const budgetMs = budgetParam != null ? Number(budgetParam) : 90_000;
-    runLcRecheck({ budgetMs: Number.isFinite(budgetMs) ? budgetMs : 90_000 })
+    runLcRecheck({ budgetMs: Number.isFinite(budgetMs) && budgetMs > 0 ? Math.min(budgetMs,90_000) : 90_000 })
       .then((summary) => {
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify(summary));
@@ -143,13 +124,13 @@ const server = createServer((req, res) => {
       .catch((err) => {
         console.error("[lc-recheck] HTTP run failed:", err.message);
         res.writeHead(502, { "Content-Type": "application/json" });
-        res.end(JSON.stringify({ error: err.message }));
+        res.end(JSON.stringify({ error: "Job failed" }));
       });
     return;
   }
 
   // Manual / external trigger for the official X early-alert collector.
-  // Protected by x-x-sync-secret when X_SYNC_SECRET is configured.
+  // Protected by x-x-sync-secret and a required X_SYNC_SECRET.
   if (pathname === "/api/x-feed-sync") {
     if (req.method !== "POST") {
       res.writeHead(405, { "Content-Type": "application/json" });
@@ -157,7 +138,7 @@ const server = createServer((req, res) => {
       return;
     }
     const expected = process.env.X_SYNC_SECRET;
-    if (expected && req.headers["x-x-sync-secret"] !== expected) {
+    if (!expected || process.env.PULSE_OFFLINE === "true" || req.headers["x-x-sync-secret"] !== expected) {
       res.writeHead(401, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ error: "Unauthorized" }));
       return;
@@ -170,13 +151,17 @@ const server = createServer((req, res) => {
       .catch((error) => {
         console.error("[x-feed] HTTP run failed:", error.message);
         res.writeHead(502, { "Content-Type": "application/json" });
-        res.end(JSON.stringify({ error: error.message }));
+        res.end(JSON.stringify({ error: "Job failed" }));
       });
     return;
   }
 
   // Try exact path first
-  const filePath = join(DIST, pathname);
+  const filePath = resolve(DIST, "." + pathname);
+  if ((filePath !== DIST && !filePath.startsWith(DIST+sep)) || pathname.startsWith("/api/")) {
+    res.writeHead(404).end();
+    return;
+  }
   if (serveFile(filePath, res)) return;
 
   // SPA fallback: serve index.html for any non-file route
@@ -187,8 +172,9 @@ const server = createServer((req, res) => {
   res.end("Not Found");
 });
 
-server.listen(PORT, "0.0.0.0", () => {
+server.listen(PORT, process.env.PULSE_OFFLINE === "true" ? "127.0.0.1" : "0.0.0.0", () => {
   console.log(`Static server running on port ${PORT}`);
+  if (process.env.PULSE_OFFLINE === "true") return;
   startLcRecheckScheduler();
   startXFeedScheduler();
 });

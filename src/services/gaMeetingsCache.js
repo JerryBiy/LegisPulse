@@ -4,7 +4,7 @@
 // ─────────────────────────────────────────────────────────────
 // The upstream API only returns meetings within a relatively
 // short window and drops past entries once they're stale. We
-// mirror everything we ever fetch into `public.ga_meetings_cache`
+// combine the shared archive with per-user observations
 // so the calendar can show the full session history, and so
 // reschedules (e.g. floor sessions running long pushing all
 // later committee meetings back) get applied in-place.
@@ -97,19 +97,21 @@ export async function fetchCachedMeetings(
   providerSessionId = null,
 ) {
   if (!startIso || !endIso || !sessionId || !providerSessionId) return [];
-  const { data, error } = await supabase
-    .from(TABLE)
+  const read = table => supabase
+    .from(table)
     .select("*")
     .eq("state", state)
     .eq("session_id", Number(sessionId))
     .gte("start_time", startIso)
     .lte("start_time", endIso)
     .order("start_time", { ascending: true });
-  if (error) {
-    console.warn("Cached meetings fetch failed:", error.message);
-    return [];
+  const sources = await Promise.all([read(TABLE), read("meeting_observations")]);
+  const records = new Map();
+  for (const { data, error } of sources) {
+    if (error) console.warn("Cached meetings fetch failed:", error.message);
+    for (const row of data ?? []) records.set(row.id, row);
   }
-  return (data ?? [])
+  return [...records.values()].sort((a,b) => Date.parse(a.start_time) - Date.parse(b.start_time))
     .filter(
       (row) =>
         Number(row?.data?.provider_session_id) === Number(providerSessionId),
@@ -127,8 +129,9 @@ export async function upsertMeetings(meetings, sessionId, state = "GA") {
     meetingToRow(meeting, sessionId, state),
   );
   const { error } = await supabase
-    .from(TABLE)
-    .upsert(rows, { onConflict: "id" });
+    .from("meeting_observations")
+    .upsert(rows.map(({state,session_id,id,start_time,data}) => ({state,session_id,id,start_time,data})),
+      { onConflict: "user_id,state,session_id,id" });
   if (error) throw new Error(`Meeting upsert failed: ${error.message}`);
 }
 

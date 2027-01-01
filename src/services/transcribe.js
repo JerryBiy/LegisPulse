@@ -1,18 +1,5 @@
-// ─── Attended transcription (browser tab-audio → Whisper) ────────────────────
-// This is the no-backend path: while the user watches a meeting, the browser
-// captures the audio of a shared tab and transcribes it in fixed windows via
-// OpenAI Whisper. Each window is recorded as a self-contained WebM/Opus blob so
-// it can be transcribed independently.
-//
-// The unattended/live server path lives in supabase/functions/transcribe-meeting
-// and writes the same segment rows; this client path is the fallback that works
-// before that Edge Function is deployed and the stream source is resolved.
-
-const OPENAI_API_KEY = import.meta.env.VITE_OPENAI_API_KEY;
-const OPENAI_BASE_URL =
-  import.meta.env.VITE_OPENAI_BASE_URL || "https://api.openai.com/v1";
-const OPENAI_TRANSCRIBE_MODEL =
-  import.meta.env.VITE_OPENAI_TRANSCRIBE_MODEL || "whisper-1";
+// Shared tab capture stays local until the user explicitly starts transcription.
+import { providerRequest } from "@/lib/provider";
 
 export const isTabAudioCaptureSupported = () =>
   typeof navigator !== "undefined" &&
@@ -21,29 +8,13 @@ export const isTabAudioCaptureSupported = () =>
 
 /** Transcribe a single audio blob via Whisper. Returns plain text. */
 export async function transcribeAudioBlob(blob, { language } = {}) {
-  if (!OPENAI_API_KEY) {
-    throw new Error(
-      "Transcription is not configured. Add VITE_OPENAI_API_KEY to your .env.",
-    );
-  }
   if (!blob || blob.size < 2000) return ""; // near-silent / empty window
 
   const form = new FormData();
   form.append("file", blob, "chunk.webm");
-  form.append("model", OPENAI_TRANSCRIBE_MODEL);
   if (language) form.append("language", language);
 
-  const res = await fetch(`${OPENAI_BASE_URL}/audio/transcriptions`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${OPENAI_API_KEY}` },
-    body: form,
-  });
-  if (!res.ok) {
-    const text = await res.text().catch(() => "");
-    throw new Error(
-      `Transcription failed (${res.status}): ${text.slice(0, 200)}`,
-    );
-  }
+  const res = await providerRequest("speech",form);
   const data = await res.json();
   return String(data?.text || "").trim();
 }

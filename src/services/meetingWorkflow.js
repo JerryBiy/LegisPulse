@@ -259,22 +259,22 @@ export const meetingAgenda = {
 };
 
 export const meetingNotes = {
-  async getMine(meetingId, billNumber, sessionId, state = "GA") {
+  async getMine(meetingId, billNumber, sessionId, state = "GA", teamId = null) {
     const userId = await currentUserId();
-    const { data, error } = await supabase
+    const query = supabase
       .from("meeting_notes")
       .select("*")
       .eq("author_id", userId)
       .eq("state", state)
       .eq("session_id", validSessionId(sessionId))
       .eq("meeting_id", String(meetingId))
-      .eq("bill_number", normalizeMeetingBillNumber(billNumber))
-      .maybeSingle();
+      .eq("bill_number", normalizeMeetingBillNumber(billNumber));
+    const { data, error } = await (teamId ? query.eq("team_id",teamId) : query.is("team_id",null)).maybeSingle();
     if (error) throw error;
     return data;
   },
 
-  async save(note, sessionId, state = "GA") {
+  async save(note, sessionId, state = "GA", newOnly = false) {
     const userId = await currentUserId();
     const payload = {
       author_id: userId,
@@ -292,12 +292,10 @@ export const meetingNotes = {
       visibility: note.visibility === "team" ? "team" : "private",
       team_id: note.visibility === "team" ? note.team_id : null,
     };
-    const { data, error } = await supabase
-      .from("meeting_notes")
-      .upsert(payload, {
-        onConflict: "author_id,state,session_id,meeting_id,bill_number",
-      })
-      .select()
+    const notes = supabase.from("meeting_notes");
+    const { data, error } = await (newOnly ? notes.insert(payload) : notes.upsert(payload, {
+      onConflict: "author_id,state,session_id,meeting_id,bill_number,team_id",
+    })).select()
       .single();
     if (error) throw error;
     return data;

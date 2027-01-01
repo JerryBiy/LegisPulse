@@ -27,15 +27,15 @@ const {
 } = process.env;
 
 const EDGE_FUNCTION_URL =
-  process.env.EDGE_FUNCTION_URL ||
   (SUPABASE_URL ? `${SUPABASE_URL}/functions/v1/transcribe-meeting` : "");
 const POLL_INTERVAL_MS = Number(process.env.POLL_INTERVAL_MS || 15000);
 const SEGMENT_SECONDS = Number(process.env.SEGMENT_SECONDS || 20);
 const SEGMENT_SCAN_MS = 2000;
 
-if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY || !EDGE_FUNCTION_URL) {
+if (process.env.PULSE_OFFLINE === "true" || !TRANSCRIBE_SHARED_SECRET ||
+    !SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY || new URL(SUPABASE_URL).protocol !== "https:") {
   console.error(
-    "Missing env: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (EDGE_FUNCTION_URL optional).",
+    "Worker disabled or missing HTTPS Supabase URL, server credentials or transcription secret.",
   );
   process.exit(1);
 }
@@ -60,17 +60,29 @@ const segIndex = (name) => {
   return m ? parseInt(m[1], 10) : -1;
 };
 
+async function authorized(id) {
+  const {data, error} = await supabase.rpc("pulse_worker_authorized", {p_id:id});
+  return !error && data === true;
+}
+function supported(value) {
+  try {
+    const u = new URL(value);
+    return u.protocol === "https:" && !u.username && !u.password && !u.port &&
+      ["youtube.com","www.youtube.com","m.youtube.com","youtu.be"].includes(u.hostname);
+  } catch { return false; }
+}
 async function postChunk(transcriptId, seq, bytes) {
+  if (!await authorized(transcriptId)) {
+    void active.get(transcriptId)?.stop();
+    return;
+  }
   const res = await fetch(EDGE_FUNCTION_URL, {
     method: "POST",
+    redirect: "error",
+    signal: AbortSignal.timeout(60000),
     headers: {
       "Content-Type": "application/json",
-      ...(TRANSCRIBE_SHARED_SECRET
-        ? { "x-transcribe-secret": TRANSCRIBE_SHARED_SECRET }
-        : {}),
-      // Edge functions require an apikey/Authorization; service role works.
-      Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
-      apikey: SUPABASE_SERVICE_ROLE_KEY,
+      "x-transcribe-secret": TRANSCRIBE_SHARED_SECRET,
     },
     body: JSON.stringify({
       transcript_id: transcriptId,
@@ -87,7 +99,7 @@ async function postChunk(transcriptId, seq, bytes) {
 async function monitor(row) {
   const transcriptId = row.id;
   const url = row.youtube_url;
-  log(`▶ monitoring ${transcriptId} — ${row.title} — ${url}`);
+  log("Monitoring", transcriptId);
 
   // Continue seq numbering after any existing segments.
   const { count } = await supabase
@@ -102,6 +114,8 @@ async function monitor(row) {
 
   // yt-dlp streams the live audio to stdout; ffmpeg chunks it into webm/opus.
   const ydl = spawn(YTDLP_PATH, [
+    "--ignore-config",
+    "--no-playlist",
     "-f",
     "bestaudio/best",
     "--no-part",
@@ -202,7 +216,7 @@ async function monitor(row) {
     await supabase
       .from("meeting_transcripts")
       .update({ status })
-      .eq("id", transcriptId);
+      .eq("id", transcriptId).eq("status","live");
     active.delete(transcriptId);
     log(`■ finished ${transcriptId} (${status})`);
   };
@@ -237,16 +251,17 @@ async function poll() {
     return;
   }
   for (const row of data ?? []) {
-    if (active.has(row.id)) continue;
+    if (active.has(row.id) || !supported(row.youtube_url) || !await authorized(row.id)) continue;
     // Optimistic claim: only proceed if we flip it from 'requested' -> 'live'.
     const { data: claimed } = await supabase
       .from("meeting_transcripts")
       .update({ status: "live" })
       .eq("id", row.id)
+      .eq("youtube_url", row.youtube_url)
       .eq("status", "requested")
       .select()
       .maybeSingle();
-    if (claimed)
+    if (claimed && await authorized(row.id))
       monitor(claimed).catch((e) => log("monitor crash:", e.message));
   }
 }

@@ -247,12 +247,12 @@ export default function BillCard({
 
         <div className="flex items-center gap-2">
           <Badge className={getStatusColor(bill.status)} variant="outline">
-            {bill.status
+            {(bill.status || "unknown")
               .replace(/_/g, " ")
               .replace(/\b\w/g, (l) => l.toUpperCase())}
           </Badge>
           <Badge variant="outline" className="text-xs">
-            {bill.bill_type.replace(/_/g, " ")}
+            {(bill.bill_type || "unknown").replace(/_/g, " ")}
           </Badge>
         </div>
 

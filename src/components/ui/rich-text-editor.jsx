@@ -1,8 +1,8 @@
 import { useId, useMemo } from "react";
-import ReactQuill from "react-quill";
+import ReactQuill from "react-quill-new";
 import { Redo2, Undo2 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import "react-quill/dist/quill.snow.css";
+import "react-quill-new/dist/quill.snow.css";
 import "./rich-text-editor.css";
 
 const EMPTY_EDITOR_VALUES = new Set([
@@ -99,7 +99,7 @@ function isSafeLink(href) {
 export function sanitizeRichTextHtml(value) {
   const html = String(value ?? "").trim();
   if (EMPTY_EDITOR_VALUES.has(html)) return "";
-  if (typeof DOMParser === "undefined") return html;
+  if (typeof DOMParser === "undefined") return escapeHtml(html);
 
   const documentValue = new DOMParser().parseFromString(html, "text/html");
   for (const element of [...documentValue.body.querySelectorAll("*")]) {
@@ -108,11 +108,13 @@ export function sanitizeRichTextHtml(value) {
       continue;
     }
 
+    const list = element.tagName === "LI" ? element.getAttribute("data-list") : null;
     const href = element.tagName === "A" ? element.getAttribute("href") : null;
     for (const attribute of [...element.attributes]) {
       element.removeAttribute(attribute.name);
     }
 
+    if (list === "bullet" || list === "ordered") element.setAttribute("data-list",list);
     if (element.tagName === "A") {
       if (!isSafeLink(href)) {
         element.replaceWith(...element.childNodes);
@@ -221,9 +223,6 @@ export function RichTextEditor({
         maxStack: 100,
         userOnly: true,
       },
-      clipboard: {
-        matchVisual: false,
-      },
     }),
     [toolbarId],
   );
@@ -236,7 +235,7 @@ export function RichTextEditor({
       <EditorToolbar id={toolbarId} />
       <ReactQuill
         theme="snow"
-        value={value || ""}
+        value={sanitizeRichTextHtml(value)}
         onChange={(nextValue) =>
           onChange(EMPTY_EDITOR_VALUES.has(nextValue.trim()) ? "" : nextValue)
         }

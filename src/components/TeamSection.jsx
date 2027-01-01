@@ -1,3 +1,4 @@
+import { useWorkspace } from "@/lib/WorkspaceContext";
 import React, { useState, useCallback, useMemo, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/apiClient";
@@ -120,22 +121,24 @@ export default function TeamSection({ team, onLeave, defaultOpen = true }) {
   const queryClient = useQueryClient();
   const { user: authUser } = useAuth();
   const teamId = team.id;
+  const {team: activeWorkspace} = useWorkspace();
   const isOwner = team.created_by === authUser?.id;
+  const canManage = activeWorkspace?.abilities.includes("manage");
 
   // ── Section collapse (whole team) ─────────────────────────────────────────
   const [teamOpen, setTeamOpen] = useState(() => {
-    const saved = localStorage.getItem(`team-open-${teamId}`);
+    const saved = localStorage.getItem(`team-open-${authUser?.id}-${teamId}`);
     return saved !== null ? saved === "true" : defaultOpen;
   });
   React.useEffect(() => {
-    localStorage.setItem(`team-open-${teamId}`, String(teamOpen));
+    localStorage.setItem(`team-open-${authUser?.id}-${teamId}`, String(teamOpen));
   }, [teamOpen, teamId]);
 
   const [activeTeamTab, setActiveTeamTab] = useState(() =>
-    localStorage.getItem(`team-tab-${teamId}`) || "overview",
+    localStorage.getItem(`team-tab-${authUser?.id}-${teamId}`) || "overview",
   );
   useEffect(() => {
-    localStorage.setItem(`team-tab-${teamId}`, activeTeamTab);
+    localStorage.setItem(`team-tab-${authUser?.id}-${teamId}`, activeTeamTab);
   }, [activeTeamTab, teamId]);
 
   // ── Unread chat messages ─────────────────────────────────────────────────
@@ -149,7 +152,7 @@ export default function TeamSection({ team, onLeave, defaultOpen = true }) {
     refetchOnWindowFocus: false,
   });
   const [lastChatRead, setLastChatRead] = useState(
-    () => localStorage.getItem(`team-chat-read-${teamId}`) || null,
+    () => localStorage.getItem(`team-chat-read-${authUser?.id}-${teamId}`) || null,
   );
 
   const unreadChatCount = useMemo(() => {
@@ -166,7 +169,7 @@ export default function TeamSection({ team, onLeave, defaultOpen = true }) {
   useEffect(() => {
     if (teamOpen && activeTeamTab === "chat" && cachedMessages.length > 0) {
       const now = new Date().toISOString();
-      localStorage.setItem(`team-chat-read-${teamId}`, now);
+      localStorage.setItem(`team-chat-read-${authUser?.id}-${teamId}`, now);
       setLastChatRead(now);
     }
   }, [activeTeamTab, teamOpen, cachedMessages.length, teamId]);
@@ -174,11 +177,11 @@ export default function TeamSection({ team, onLeave, defaultOpen = true }) {
   // Initialize lastChatRead on first mount if not set
   useEffect(() => {
     if (
-      !localStorage.getItem(`team-chat-read-${teamId}`) &&
+      !localStorage.getItem(`team-chat-read-${authUser?.id}-${teamId}`) &&
       cachedMessages.length > 0
     ) {
       const now = new Date().toISOString();
-      localStorage.setItem(`team-chat-read-${teamId}`, now);
+      localStorage.setItem(`team-chat-read-${authUser?.id}-${teamId}`, now);
       setLastChatRead(now);
     }
   }, [teamId, cachedMessages.length]);
@@ -219,18 +222,18 @@ export default function TeamSection({ team, onLeave, defaultOpen = true }) {
 
   // ── Sub-section collapse states ────────────────────────────────────────────
   const [membersOpen, setMembersOpen] = useState(() => {
-    const saved = localStorage.getItem(`team-members-open-${teamId}`);
+    const saved = localStorage.getItem(`team-members-open-${authUser?.id}-${teamId}`);
     return saved !== null ? saved === "true" : true;
   });
   const [billsOpen, setBillsOpen] = useState(() => {
-    const saved = localStorage.getItem(`team-bills-open-${teamId}`);
+    const saved = localStorage.getItem(`team-bills-open-${authUser?.id}-${teamId}`);
     return saved !== null ? saved === "true" : true;
   });
   React.useEffect(() => {
-    localStorage.setItem(`team-members-open-${teamId}`, String(membersOpen));
+    localStorage.setItem(`team-members-open-${authUser?.id}-${teamId}`, String(membersOpen));
   }, [membersOpen, teamId]);
   React.useEffect(() => {
-    localStorage.setItem(`team-bills-open-${teamId}`, String(billsOpen));
+    localStorage.setItem(`team-bills-open-${authUser?.id}-${teamId}`, String(billsOpen));
   }, [billsOpen, teamId]);
 
   // ── Bills layout & fullscreen ──────────────────────────────────────────────
@@ -246,11 +249,11 @@ export default function TeamSection({ team, onLeave, defaultOpen = true }) {
     minHeight: 150,
   });
   const [billsLayout, setBillsLayoutState] = useState(
-    () => localStorage.getItem(`team-bills-layout-${teamId}`) || "icon",
+    () => localStorage.getItem(`team-bills-layout-${authUser?.id}-${teamId}`) || "icon",
   );
   const setBillsLayout = (v) => {
     setBillsLayoutState(v);
-    localStorage.setItem(`team-bills-layout-${teamId}`, v);
+    localStorage.setItem(`team-bills-layout-${authUser?.id}-${teamId}`, v);
   };
 
   // ── Sort ───────────────────────────────────────────────────────────────────
@@ -544,6 +547,14 @@ export default function TeamSection({ team, onLeave, defaultOpen = true }) {
     onError: (err) => setInviteError(err?.message ?? "Failed to invite."),
   });
 
+  const roleMutation = useMutation({
+    mutationFn: async (/** @type {{id: string, role: string}} */ {id, role}) => {
+      const {error} = await supabase.rpc("set_workspace_role", {p_member:id, p_role:role});
+      if (error) throw error;
+    },
+    onSuccess: () => queryClient.invalidateQueries({queryKey:["teamMembers",teamId]}),
+    onError: () => alert("The role could not be changed. Check your workspace access."),
+  });
   const removeMemberMutation = useMutation({
     mutationFn: (memberId) => api.entities.Team.removeMember(memberId),
     onSuccess: () =>
@@ -700,7 +711,7 @@ export default function TeamSection({ team, onLeave, defaultOpen = true }) {
               )}
               <p className="text-xs text-slate-500 mt-0.5 flex items-center gap-2">
                 <span>
-                  {isOwner ? "Owner" : "Member"} · {activeMembers.length} member
+                  <span className="capitalize">{activeWorkspace?.access || "member"}</span> · {activeMembers.length} member
                   {activeMembers.length !== 1 ? "s" : ""}
                 </span>
                 {isOwner &&
@@ -1330,8 +1341,21 @@ export default function TeamSection({ team, onLeave, defaultOpen = true }) {
                                 variant="outline"
                                 className="text-xs capitalize"
                               >
-                                {member.role}
+                                {member.role === "owner" ? "owner" : member.access_role || member.role}
                               </Badge>
+                              {isOwner && member.role !== "owner" && member.status === "active" && (
+                                <select aria-label={"Change access for " + member.email}
+                                  className="rounded border bg-white px-1 py-1 text-xs"
+                                  disabled={roleMutation.isPending} value={member.access_role || "member"}
+                                  onChange={event => {
+                                    const role = event.target.value;
+                                    if (window.confirm("Change access to " + role + " and clear previous individual grants?"))
+                                      roleMutation.mutate({id:member.id, role});
+                                  }}>
+                                  {["viewer","member","editor","manager","admin"].map(role =>
+                                    <option key={role} value={role}>{role}</option>)}
+                                </select>
+                              )}
                               {member.status === "pending" && (
                                 <Badge
                                   variant="outline"
@@ -1386,7 +1410,7 @@ export default function TeamSection({ team, onLeave, defaultOpen = true }) {
                               </Button>
                             </>
                           )}
-                          {isOwner &&
+                          {canManage && member.role !== "owner" && (isOwner || member.access_role !== "admin") &&
                             member.user_id !== authUser?.id &&
                             member.status !== "pending_approval" && (
                               <Button
@@ -1420,7 +1444,7 @@ export default function TeamSection({ team, onLeave, defaultOpen = true }) {
                   </div>
 
                   {/* Invite (owner only) */}
-                  {isOwner && (
+                  {canManage && (
                     <div className="pt-3 mt-3 border-t border-slate-200 space-y-2">
                       <div className="flex gap-2">
                         <div className="relative flex-1">

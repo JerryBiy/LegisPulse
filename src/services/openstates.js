@@ -1,10 +1,10 @@
 // ─── Open States API v3 Client ────────────────────────────────
 // Fetches Georgia General Assembly events + associated bills.
 // Docs: https://v3.openstates.org/docs
-// Requires VITE_OPENSTATES_API_KEY in .env
+import { providerRequest } from "@/lib/provider";
 
 const OPENSTATES_BASE = "https://v3.openstates.org";
-const API_KEY = import.meta.env.VITE_OPENSTATES_API_KEY;
+const ENABLED = import.meta.env.VITE_OPENSTATES_ENABLED === "true";
 
 // Use the human-readable name — the OCD ID intermittently causes 400 errors
 // when percent-encoded by the browser's URL constructor.
@@ -17,9 +17,9 @@ const GA_JURISDICTION = "Georgia";
  * @param {number} [retries=2]
  */
 async function get(path, params = {}, retries = 2) {
-  if (!API_KEY) {
+  if (!ENABLED) {
     console.warn(
-      "VITE_OPENSTATES_API_KEY is not set — skipping Open States fetch.",
+      "Open States is disabled — skipping Open States fetch.",
     );
     return null;
   }
@@ -35,12 +35,7 @@ async function get(path, params = {}, retries = 2) {
     }
   });
 
-  const res = await fetch(url.toString(), {
-    headers: {
-      "X-API-KEY": API_KEY,
-      Accept: "application/json",
-    },
-  });
+  const res = await providerRequest("openstates", {path:url.pathname + url.search}, true);
 
   // Retry on transient errors (rate-limit 429, server errors 500+, and the
   // intermittent 400s the API sometimes sends)
@@ -89,7 +84,7 @@ async function get(path, params = {}, retries = 2) {
  * @returns {Promise<Array>} normalised events
  */
 export async function fetchGAEvents(startDate, endDate, maxPages = 5) {
-  if (!API_KEY) return [];
+  if (!ENABLED) return [];
 
   const allEvents = [];
   let page = 1;
@@ -136,7 +131,7 @@ export async function fetchGAEvents(startDate, endDate, maxPages = 5) {
  * @param {string} eventId  Open States event ID (e.g. "ocd-event/…")
  */
 export async function fetchGAEventDetail(eventId) {
-  if (!API_KEY) return null;
+  if (!ENABLED) return null;
 
   // The v3 API uses the full OCD ID as path:
   // GET /events/{event_id}
@@ -301,24 +296,15 @@ function normalizeEvent(ev) {
 // Committee-related API functions
 // ═══════════════════════════════════════════════════════════════
 
-const GRAPHQL_URL = "/api/openstates-graphql";
 
 /**
  * Execute a GraphQL query against the Open States GraphQL API.
  * Uses the same API key as the REST API.
  */
 async function graphql(query, variables = {}) {
-  if (!API_KEY) return null;
+  if (!ENABLED) return null;
 
-  const res = await fetch(GRAPHQL_URL, {
-    method: "POST",
-    headers: {
-      "X-API-KEY": API_KEY,
-      "Content-Type": "application/json",
-      Accept: "application/json",
-    },
-    body: JSON.stringify({ query, variables }),
-  });
+  const res = await providerRequest("openstates-graphql", {query, variables});
 
   if (!res.ok) {
     const text = await res.text();
@@ -338,7 +324,7 @@ async function graphql(query, variables = {}) {
  * @returns {Promise<Array<{id:string, name:string, chamber:string, parent:string|null}>>}
  */
 export async function fetchGACommittees(chamber) {
-  if (!API_KEY) return [];
+  if (!ENABLED) return [];
 
   const chamberLabel = chamber === "upper" ? "Senate" : "House";
 
@@ -396,7 +382,7 @@ export async function fetchGACommittees(chamber) {
  * @returns {Promise<Array>}
  */
 export async function fetchBillsByCommittee(committeeName, chamber) {
-  if (!API_KEY) return [];
+  if (!ENABLED) return [];
 
   const chamberParam = chamber === "upper" ? "upper" : "lower";
   const committeeNameLower = committeeName.toLowerCase();

@@ -1,3 +1,4 @@
+import { WorkspaceControls, useWorkspace } from "@/lib/WorkspaceContext";
 import React, { useMemo } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { createPageUrl } from "@/utils";
@@ -122,6 +123,7 @@ function AppLayout({ children, currentPageName: _currentPageName }) {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, logout } = useAuth();
+  const { visitKey } = useWorkspace();
   const { isMobile, setOpenMobile, toggleSidebar } = useSidebar();
   const {
     state,
@@ -231,7 +233,7 @@ function AppLayout({ children, currentPageName: _currentPageName }) {
   const { data: teamNotifications } = useQuery({
     queryKey: ["teamNotifications"],
     queryFn: () => {
-      const lastVisit = localStorage.getItem("team-page-last-visit");
+      const lastVisit = localStorage.getItem(visitKey);
       return api.entities.Team.getTeamNotifications(lastVisit);
     },
     enabled: !!user,
@@ -345,7 +347,7 @@ function AppLayout({ children, currentPageName: _currentPageName }) {
             </SidebarGroupLabel>
             <SidebarGroupContent>
               <div className="px-3 space-y-1.5">
-                <SessionSelector compact className="mb-3" />
+
                 <div className="flex items-center justify-between text-sm">
                   <span
                     className="max-w-[150px] truncate text-slate-600 font-medium"
@@ -434,11 +436,8 @@ function AppLayout({ children, currentPageName: _currentPageName }) {
         <section className="border-b border-blue-200 bg-blue-50/90 px-4 py-3" aria-label="Global legislative session">
           <div className="mx-auto flex max-w-7xl flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
             <div className="min-w-0">
+              <WorkspaceControls />
               <div className="flex flex-wrap items-center gap-2">
-                <Badge className="bg-blue-700 text-white">Global session</Badge>
-                <span className="font-semibold text-slate-900">
-                  {getSessionDisplayName(selectedSession)}
-                </span>
                 {isSyncingAllSessions && (
                   <span className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-700">
                     <RefreshCw className="h-3.5 w-3.5 animate-spin" />
@@ -463,10 +462,7 @@ function AppLayout({ children, currentPageName: _currentPageName }) {
                   </span>
                 )}
               </div>
-              <p className="mt-1 text-xs text-slate-600">
-                This selection applies across bills, tracking, teams, calendar, meetings,
-                committees, comparison, social feeds, email lists, notifications, and alerts.
-              </p>
+              {selectedSession?.bill_count === 0 && <p className="mt-1 text-xs text-amber-800">No bills cached in this session.</p>}
             </div>
             <div className="flex w-full shrink-0 items-center gap-2 lg:w-auto">
               <Popover>

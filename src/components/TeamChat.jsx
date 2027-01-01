@@ -97,45 +97,48 @@ function isImage(type) {
 // ─── Attachment Preview (in message bubble) ──────────────────────────────────
 
 function AttachmentBubble({ msg, isOwn }) {
-  const url = msg.attachment_url;
   const name = msg.attachment_name || "file";
-  const type = msg.attachment_type || "";
   const size = msg.attachment_size;
-
-  if (!url) return null;
-
-  if (isImage(type)) {
-    return (
-      <a href={url} target="_blank" rel="noopener noreferrer" className="block">
-        <img
-          src={url}
-          alt={name}
-          className="rounded-lg max-w-[240px] max-h-[200px] object-cover cursor-pointer hover:opacity-90 transition-opacity"
-          loading="lazy"
-        />
-      </a>
-    );
-  }
-
+  const [preview, setPreview] = useState(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let active = true;
+    let url;
+    setPreview(null);
+    setFailed(false);
+    if (!msg._optimistic && isImage(msg.attachment_type)) {
+      api.entities.TeamChat.downloadFile(msg).then(blob => {
+        if (active && isImage(blob.type)) {
+          url = URL.createObjectURL(blob);
+          setPreview(url);
+        }
+      }).catch(() => { if (active) setFailed(true); });
+    }
+    return () => {
+      active = false;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [msg]);
   const handleDownload = async (e) => {
-    e.preventDefault();
     e.stopPropagation();
     try {
-      const res = await fetch(url);
-      const blob = await res.blob();
-      const blobUrl = URL.createObjectURL(blob);
+      const blob = await api.entities.TeamChat.downloadFile(msg);
+      const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
-      a.href = blobUrl;
+      a.href = url;
       a.download = name;
-      document.body.appendChild(a);
       a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(blobUrl);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch {
-      window.open(url, "_blank");
+      setPreview(null);
+      setFailed(true);
     }
   };
-
+  if (msg._optimistic) return <span>Uploading {name}…</span>;
+  if (failed) return <span role="status">Attachment unavailable</span>;
+  if (preview) return <button type="button" onClick={handleDownload} title="Download image">
+    <img src={preview} alt={name} className="max-h-[200px] max-w-[240px] rounded-lg" />
+  </button>;
   return (
     <div
       className={`flex items-center gap-2.5 px-3.5 py-2.5 rounded-lg border ${
@@ -143,7 +146,7 @@ function AttachmentBubble({ msg, isOwn }) {
           ? "border-indigo-300/50 bg-indigo-700 text-white hover:bg-indigo-800"
           : "border-slate-300 bg-slate-100 text-slate-800 hover:bg-slate-200"
       } transition-colors cursor-pointer`}
-      onClick={() => window.open(url, "_blank")}
+      onClick={handleDownload}
     >
       <FileText
         className={`w-5 h-5 shrink-0 ${isOwn ? "text-indigo-200" : "text-slate-500"}`}
@@ -330,7 +333,7 @@ export default function TeamChat({ teamId }) {
         name: authUser?.email?.split("@")[0],
         email: authUser?.email,
       },
-      attachment_url: pendingFile ? URL.createObjectURL(pendingFile) : null,
+      attachment_url: pendingFile ? "pending" : null,
       attachment_name: pendingFile?.name ?? null,
       attachment_type: pendingFile?.type ?? null,
       attachment_size: pendingFile?.size ?? null,

@@ -391,7 +391,7 @@ Maintain accuracy and track closely to the bill text. Be detailed but concise.`;
           <div className="flex flex-wrap gap-2 mt-4">
             {bill.status && (
               <Badge className={getStatusColor(bill.status)} variant="outline">
-                {bill.status
+                {(bill.status || "unknown")
                   .replace(/_/g, " ")
                   .replace(/\b\w/g, (l) => l.toUpperCase())}
               </Badge>

@@ -1,3 +1,4 @@
+import { currentScope } from "@/lib/supabase";
 import { api } from "@/api/apiClient";
 import {
   enrichBillsWithDetails,
@@ -77,6 +78,9 @@ function detailCandidates(bills, existingBills, limit = DETAIL_ENRICHMENT_LIMIT)
  * the supplied state/session scope. Detail and LC enrichment are best-effort;
  * the master bill list remains usable if either provider phase is unavailable.
  */
+function assertSameScope(key) {
+  if (!key || key !== currentScope()) throw Error("Workspace changed. Start a fresh sync.");
+}
 async function runSessionSync({
   sessionId,
   session,
@@ -95,10 +99,11 @@ async function runSessionSync({
   }
   if (!isLegiScanConfigured()) {
     throw new Error(
-      "LegiScan API key not configured. Add VITE_LEGISCAN_API_KEY to your .env file.",
+      "LegiScan is disabled. Ask your administrator to enable synchronization.",
     );
   }
 
+  const scope = currentScope();
   const existingBills = await api.entities.Bill.list(sid, undefined, state);
   onPhase("bills");
   const bills = await fetchGABills(sid, {
@@ -110,6 +115,7 @@ async function runSessionSync({
   const existingByNumber = new Map(
     existingBills.map((bill) => [bill.bill_number, bill]),
   );
+  assertSameScope(scope);
   const savedBills = await api.entities.Bill.replaceAll(
     bills.map((bill) => {
       const incoming = storedBill(bill, sid, session, state);
@@ -161,6 +167,7 @@ async function runSessionSync({
       const candidateById = new Map(
         candidates.map((bill) => [String(bill.legiscan_id), bill]),
       );
+      assertSameScope(scope);
       await api.entities.Bill.bulkUpdateCommitteeData(
         enriched.map((bill) => {
           const candidate = candidateById.get(String(bill.legiscan_id));
@@ -217,6 +224,7 @@ async function runSessionSync({
           lc_number: lcNumber,
         }));
       if (lcEntries.length > 0) {
+        assertSameScope(scope);
         await api.entities.Bill.updateLcNumbers(lcEntries, sid, state);
         await api.LcTracking.batchUpsert(lcEntries, sid, state);
       }
@@ -239,7 +247,8 @@ async function runSessionSync({
 export function syncBillsForSession(options) {
   const sid = Number(options?.sessionId);
   const state = options?.state || DEFAULT_STATE;
-  const syncKey = `${state}:${sid}`;
+  const scopeKey = currentScope();
+  const syncKey = `${scopeKey}:${state}:${sid}`;
   const pending = pendingSyncs.get(syncKey);
   if (pending) return pending;
 
@@ -308,7 +317,8 @@ export function syncAllBillSessions({
     });
   }
 
-  const syncKey = `${state}:${validSessions
+  const scopeKey = currentScope();
+  const syncKey = `${scopeKey}:${state}:${validSessions
     .map(
       (session) =>
         `${session.session_id}:${session.dataset_hash || "none"}:${
@@ -416,6 +426,7 @@ export function syncAllBillSessions({
 
     const worker = async () => {
       while (cursor < syncSessions.length) {
+        assertSameScope(scopeKey);
         const index = cursor;
         cursor += 1;
         const { session, reason } = syncSessions[index];
