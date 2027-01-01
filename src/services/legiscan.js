@@ -599,6 +599,7 @@ export async function fetchBillTextVersionsForAI(
 
     results.push({
       doc_id: docId,
+      lc: extractLCNumber(extracted.slice(0, 800)),
       date: textItem?.date || null,
       type: textItem?.type || null,
       type_id: textItem?.type_id || null,
@@ -1077,15 +1078,11 @@ export async function fetchBillDetails(billId) {
  */
 export function extractLCNumber(text) {
   if (!text) return null;
-  // Match "LC" followed by 2-3 digit session number, space, 3-5 digit draft number,
-  // with optional suffix letters (S, ERS, /AP, /SB, etc.) but NOT stray words
-  // like "House" or "Senate" that may follow on the next line.
-  const match = text.match(
-    /\bLC\s+\d{2,3}\s+\d{3,5}(?:\s*(?:\/\s*)?(?:S|ERS|ER|SUB|AP|SB|CS|HL|HR|EC|AM|ENR|RH|RS|PH|PS)\b)*/i,
-  );
+  // Keep adjacent suffixes intact. Never read a word from the next line.
+  const match = String(text).match(/\bLC\s+(\d{2,3})\s+(\d{3,5})([a-z]*)(?:[ \t]*\/[ \t]*([a-z]+)\b|[ \t]+(RCS|SCS|HS|S|ERS|ER|SUB|AP|SB|CS|HL|HR|EC|AM|ENR|RH|RS|PH|PS)\b)?\b/i);
   if (!match) return null;
-  // Normalize whitespace in the matched LC number
-  return match[0].replace(/\s+/g, " ").trim().toUpperCase();
+  const [, office, serial, suffix, slash, separate] = match;
+  return ("LC " + office + " " + serial + suffix + (slash ? "/" + slash : separate || "")).toUpperCase();
 }
 
 /**
@@ -1174,6 +1171,7 @@ export async function fetchBillLCNumber(legiscanBillId) {
  */
 export async function fetchLCNumbersForBills(bills, onProgress) {
   const CONCURRENCY = 4;
+  /** @type {Record<string, string|null>} */
   const results = {};
   let completed = 0;
 

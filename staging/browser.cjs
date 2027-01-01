@@ -68,6 +68,16 @@ async function run(){
     await page.goto(origin+'/'+route)
     await workspace.waitFor()
     await snap(route)
+    if(route==='Dashboard'){
+      for(const [label,verb,count] of [['Tracking','DELETE',0],['Track','POST',1]]){
+        const response=page.waitForResponse(r=>r.url().includes('/tracked_bill_ids')&&r.request().method()===verb)
+        const card=page.locator('div').filter({has:page.getByText('SB10',{exact:true})}).filter({has:page.getByRole('button',{name:label,exact:true})}).last()
+        await card.getByRole('button',{name:label,exact:true}).first().click()
+        assert.ok((await response).ok())
+        assert.equal((await request(server.db,U,"select * from tracked_bill_ids where bill_number='SB10'")).length,count)
+      }
+      console.log('Dashboard tracking removed and restored')
+    }
     if(route==='TrackedBills'){
       await page.getByText('Senate Bills',{exact:true}).first().click()
       await page.getByText(/SB 0.100/).first().click()
@@ -77,12 +87,15 @@ async function run(){
       await editor.click()
       await page.keyboard.type('Synthetic draft')
       await page.getByText('Synthetic draft',{exact:true}).first().waitFor()
+      await page.keyboard.press('Control+a')
+      await page.getByRole('button',{name:'Bold',exact:true}).first().click()
+      await editor.locator('strong').waitFor()
       await snap('editor')
       const saved = page.waitForResponse(r=>r.url().includes('/user_bill_metadata') && r.request().method()==='POST')
       await page.getByRole('button',{name:'Save',exact:true}).first().click()
       assert.ok((await saved).ok())
       const stored=await request(server.db,U,"select analysis from user_bill_metadata where bill_number='SB10'")
-      assert.match(JSON.stringify(stored),/Synthetic(?: |&nbsp;)draft/)
+      assert.match(JSON.stringify(stored),/<strong>Synthetic(?: |&nbsp;)draft<\/strong>/)
       assert.equal((await request(server.db,owner,"select * from user_bill_metadata")).length,0)
     }
   }

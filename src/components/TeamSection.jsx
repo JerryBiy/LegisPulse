@@ -503,7 +503,7 @@ export default function TeamSection({ team, onLeave, defaultOpen = true }) {
 
   // ── Mutations ──────────────────────────────────────────────────────────────
   const updateMetaMutation = useMutation({
-    mutationFn: ({ billNumber, fields }) =>
+    mutationFn: (/** @type {{billNumber:string,fields:Record<string,unknown>}} */ { billNumber, fields }) =>
       api.entities.Team.updateBillMetadata(
         teamId,
         billNumber,
@@ -515,7 +515,7 @@ export default function TeamSection({ team, onLeave, defaultOpen = true }) {
       const key = ["teamBillMeta", teamId, state, selectedSessionId];
       await queryClient.cancelQueries({ queryKey: key });
       const prev = queryClient.getQueryData(key);
-      queryClient.setQueryData(key, (old) => ({
+      queryClient.setQueryData(key, (/** @type {Record<string, Record<string,unknown>>} */ old) => ({
         ...old,
         [billNumber]: { ...(old?.[billNumber] || {}), ...fields },
       }));
@@ -538,7 +538,7 @@ export default function TeamSection({ team, onLeave, defaultOpen = true }) {
   const [inviteError, setInviteError] = useState("");
 
   const inviteMutation = useMutation({
-    mutationFn: (email) => api.entities.Team.inviteMember(teamId, email),
+    mutationFn: (/** @type {string} */ email) => api.entities.Team.inviteMember(teamId, email),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["teamMembers", teamId] });
       setInviteEmail("");
@@ -580,7 +580,7 @@ export default function TeamSection({ team, onLeave, defaultOpen = true }) {
   });
 
   const removeBillMutation = useMutation({
-    mutationFn: (billNumber) =>
+    mutationFn: (/** @type {string} */ billNumber) =>
       api.entities.Team.removeBill(
         teamId,
         billNumber,
@@ -591,7 +591,7 @@ export default function TeamSection({ team, onLeave, defaultOpen = true }) {
       const key = ["teamBills", teamId, state, selectedSessionId];
       await queryClient.cancelQueries({ queryKey: key });
       const prev = queryClient.getQueryData(key);
-      queryClient.setQueryData(key, (old) =>
+      queryClient.setQueryData(key, (/** @type {string[]} */ old) =>
         (old ?? []).filter((n) => n !== billNumber),
       );
       return { prev, key };
@@ -1194,7 +1194,7 @@ export default function TeamSection({ team, onLeave, defaultOpen = true }) {
                                                       state,
                                                       selectedSessionId,
                                                     ],
-                                                    (old) => ({
+                                                    (/** @type {Record<string, Record<string,unknown>>} */ old) => ({
                                                       ...old,
                                                       [bill.bill_number]: {
                                                         ...(old?.[

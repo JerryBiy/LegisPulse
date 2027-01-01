@@ -31,7 +31,7 @@ import {
   findBillInSession,
   isLegiScanConfigured,
 } from "@/services/legiscan";
-import { fetchBillVersionsGa } from "@/services/legisGa";
+import { fetchBillVersionsGa, versionChamber } from "@/services/legisGa";
 import { useLegislativeSession } from "@/lib/LegislativeSessionContext";
 
 // ── Chamber / LC helpers ─────────────────────────────────────
@@ -43,36 +43,21 @@ function originChamberFromNumber(billNumber) {
   return "Unknown";
 }
 
-// LC numbers look like "LC 52 2837" (no substitute) or "LC 82 2837RCS"
-// where trailing letters mark a substitute + chamber.
-const LC_SUFFIX_REGEX = /^\s*LC\s+\d+\s+\d+\s*([A-Z]+)\s*$/i;
-function lcSubstituteChamber(lc) {
-  const m = String(lc || "").match(LC_SUFFIX_REGEX);
-  if (!m) return null;
-  const sfx = m[1].toUpperCase();
-  if (sfx.includes("H")) return "House";
-  if (sfx.includes("S")) return "Senate";
-  return null;
-}
-
 const safeArr = (v) =>
   Array.isArray(v) ? v.filter((x) => typeof x === "string" && x.trim()) : [];
 
-// Attach authoritative legis.ga.gov LC numbers + chamber to LegiScan text
-// versions. LegiScan versions arrive newest-first; legis.ga.gov LC versions
-// arrive oldest-first. The substantive versions map 1:1, so we align them by
-// recency (newest ↔ newest) — robust even if one source is missing an older
-// version. Each returned version gains { lc, chamber, versionName }.
+// Match by a unique identifier from the document. A failed extraction can
+// remove any position in the list, including a middle version.
 function mergeGaLcIntoVersions(legiscanNewestFirst, gaOldestFirst) {
-  const gaNewestFirst = [...(gaOldestFirst || [])].reverse();
-  return (legiscanNewestFirst || []).map((v, i) => {
-    const ga = gaNewestFirst[i];
-    return {
-      ...v,
-      lc: ga?.lc || null,
-      chamber: ga?.chamber || null,
-      versionName: ga?.name || null,
-    };
+  const normalized = (label) => String(label || "").toUpperCase().replace(/\s+/g, "");
+  return (legiscanNewestFirst || []).map((v) => {
+    const matches = (gaOldestFirst || []).filter((ga) => {
+      if (v.lc) return normalized(v.lc) === normalized(ga.lc);
+      const doc = v.documentKey ?? v.doc;
+      return doc != null && doc !== "" && (ga.documentKey ?? ga.key) === doc;
+    });
+    const ga = matches.length === 1 ? matches[0] : null;
+    return { ...v, lc: ga?.lc || v.lc || null, chamber: ga?.chamber || null, versionName: ga?.name || null };
   });
 }
 
@@ -644,21 +629,17 @@ function VersionsMode({ sessionId, scopeKey, onCompare, busy }) {
     }
     const vA = versions[Number(aIdx)];
     const vB = versions[Number(bIdx)];
-    const origin = originChamberFromNumber(bill.bill_number);
     const sideA = {
       label: `${bill.bill_number} — ${vA.lc || vA.type || "Version"}`,
       lc: vA.lc || null,
-      chamber: vA.chamber || origin,
+      chamber: vA.chamber || versionChamber(vA.lc),
       date: vA.date,
       text: vA.text,
     };
     const sideB = {
       label: `${bill.bill_number} — ${vB.lc || vB.type || "Version"}`,
       lc: vB.lc || null,
-      chamber:
-        vB.chamber ||
-        lcSubstituteChamber(vB.lc) ||
-        (origin === "House" ? "Senate" : "House"),
+      chamber: vB.chamber || versionChamber(vB.lc),
       date: vB.date,
       text: vB.text,
     };

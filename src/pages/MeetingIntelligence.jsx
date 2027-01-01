@@ -179,9 +179,9 @@ export default function MeetingIntelligence() {
     const out = { live: [], upcoming: [], past: [] };
     for (const m of meetings) out[meetingPhase(m)].push(m);
     out.upcoming.sort(
-      (a, b) => new Date(a.start_time) - new Date(b.start_time),
+      (a, b) => Date.parse(a.start_time) - Date.parse(b.start_time),
     );
-    out.past.sort((a, b) => new Date(b.start_time) - new Date(a.start_time));
+    out.past.sort((a, b) => Date.parse(b.start_time) - Date.parse(a.start_time));
     return out;
   }, [meetings]);
 
@@ -388,7 +388,6 @@ export default function MeetingIntelligence() {
         key={`${sessionScopeKey}:${selectedMeeting.id}`}
         meeting={selectedMeeting}
         transcript={selectedTranscript}
-        trackedBills={trackedBills}
         trackedKeySet={trackedKeySet}
         isFavorite={
           selectedTranscript && favoriteIds.has(selectedTranscript.id)

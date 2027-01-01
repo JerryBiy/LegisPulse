@@ -158,8 +158,11 @@ export default function Dashboard() {
     };
   }, [allTeams, queryClient, selectedSessionId, state]);
 
+  /** @typedef {{ bill_number:string, id?:string, legiscan_id?:string }} BillRef */
+  /** @typedef {{ action:"add"|"remove", sessionId:number, scopeState:string }} TrackingChange */
+  /** @typedef {import("@tanstack/react-query").QueryKey} CacheKey */
   const teamBillMutation = useMutation({
-    mutationFn: ({
+    mutationFn: (/** @type {TrackingChange & {teamId:string,billNumber:string,bill:BillRef|string,teamKey:CacheKey,combinedKey:CacheKey}} */ {
       teamId,
       action,
       billNumber,
@@ -180,13 +183,13 @@ export default function Dashboard() {
       await queryClient.cancelQueries({ queryKey: combinedKey });
       const prev = queryClient.getQueryData(teamKey);
       const prevCombined = queryClient.getQueryData(combinedKey);
-      queryClient.setQueryData(teamKey, (old) =>
+      queryClient.setQueryData(teamKey, (/** @type {string[]} */ old) =>
         action === "add"
           ? [...(old ?? []), billNumber]
           : (old ?? []).filter((n) => n !== billNumber),
       );
       // Also optimistically update the combined map
-      queryClient.setQueryData(combinedKey, (old) => {
+      queryClient.setQueryData(combinedKey, (/** @type {Record<string,string[]>} */ old) => {
         if (!old) return old;
         const teamNums = old[teamId] ?? [];
         return {
@@ -249,7 +252,7 @@ export default function Dashboard() {
   };
 
   const trackMutation = useMutation({
-    mutationFn: ({ action, bill, sessionId, scopeState }) =>
+    mutationFn: (/** @type {TrackingChange & {bill:BillRef,trackedKey:CacheKey}} */ { action, bill, sessionId, scopeState }) =>
       action === "add"
         ? api.entities.TrackedBill.add(sessionId, bill, scopeState)
         : api.entities.TrackedBill.remove(
@@ -261,7 +264,7 @@ export default function Dashboard() {
       const key = trackedKey;
       await queryClient.cancelQueries({ queryKey: key });
       const previous = queryClient.getQueryData(key);
-      queryClient.setQueryData(key, (old = []) =>
+      queryClient.setQueryData(key, (/** @type {string[]} */ old = []) =>
         action === "add"
           ? [...new Set([...old, bill.bill_number])]
           : old.filter((number) => number !== bill.bill_number),
@@ -496,7 +499,7 @@ export default function Dashboard() {
   const handleBillUpdate = useCallback(
     (updatedBill) => {
       if (!updatedBill?.id) return;
-      queryClient.setQueryData(["bills", state, selectedSessionId], (old) =>
+      queryClient.setQueryData(["bills", state, selectedSessionId], (/** @type {BillRef[]} */ old) =>
         old ? old.map((b) => (b.id === updatedBill.id ? updatedBill : b)) : old,
       );
       setSelectedBill((prev) => {

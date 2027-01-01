@@ -380,13 +380,13 @@ export default function TrackedBills() {
 
   // ── Toggle tracking ────────────────────────────────────────────────────────
   const trackMutation = useMutation({
-    mutationFn: (billNumber) =>
+    mutationFn: (/** @type {string} */ billNumber) =>
       api.entities.TrackedBill.remove(selectedSessionId, billNumber, state),
     onMutate: async (billNumber) => {
       const key = ["trackedBills", state, selectedSessionId];
       await queryClient.cancelQueries({ queryKey: key });
       const previous = queryClient.getQueryData(key);
-      queryClient.setQueryData(key, (old = []) =>
+      queryClient.setQueryData(key, (/** @type {string[]} */ old = []) =>
         old.filter((number) => number !== billNumber),
       );
       return { previous, key };
@@ -405,7 +405,7 @@ export default function TrackedBills() {
 
   // ── Personal metadata mutation ─────────────────────────────────────────────
   const metaMutation = useMutation({
-    mutationFn: ({ billNumber, fields }) =>
+    mutationFn: (/** @type {{billNumber:string,fields:Record<string,unknown>}} */ { billNumber, fields }) =>
       api.entities.UserBillMeta.update(
         selectedSessionId,
         billNumber,
@@ -416,7 +416,7 @@ export default function TrackedBills() {
       const key = ["personalBillMeta", state, selectedSessionId];
       await queryClient.cancelQueries({ queryKey: key });
       const prev = queryClient.getQueryData(key);
-      queryClient.setQueryData(key, (old) => ({
+      queryClient.setQueryData(key, (/** @type {Record<string, Record<string,unknown>>} */ old) => ({
         ...old,
         [billNumber]: { ...(old?.[billNumber] || {}), ...fields },
       }));
@@ -891,7 +891,7 @@ export default function TrackedBills() {
                                     state,
                                     selectedSessionId,
                                   ],
-                                  (old) => ({
+                                  (/** @type {Record<string, Record<string,unknown>>} */ old) => ({
                                     ...old,
                                     [bill.bill_number]: {
                                       ...(old?.[bill.bill_number] || {}),

@@ -6,6 +6,9 @@ import { supabase } from "@/lib/supabase";
 
 import { providerRequest } from "@/lib/provider";
 const DEFAULT_STATE = "GA";
+// PostgREST infers a to-many relationship when generated schema types are absent.
+const memberTeam = (row) => Array.isArray(row.teams) ? row.teams[0] : row.teams;
+
 const hydratedBillSessionKeys = new Set();
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -1088,8 +1091,8 @@ export const api = {
         if (memErr) throw memErr;
 
         const teams = (memberships ?? [])
-          .filter((m) => m.teams)
-          .map((m) => ({ ...m.teams, _role: m.role }));
+          .filter((m) => memberTeam(m))
+          .map((m) => ({ ...memberTeam(m), _role: m.role }));
 
         return {
           teams,
@@ -1349,7 +1352,7 @@ export const api = {
       /**
        * Get notification counts for the Team nav badge.
        * @param {string|null} lastChatVisit - ISO timestamp of last Team page visit (for unread chat)
-       * @returns {{ pendingInvites: number, joinRequests: number, unreadChats: number }}
+       * @returns {Promise<{ pendingInvites: number, joinRequests: number, unreadChats: number }>}
        */
       async getTeamNotifications(lastChatVisit = null) {
         const userId = await getUserId();
@@ -1366,7 +1369,7 @@ export const api = {
           .eq("status", "active");
 
         const ownedTeamIds = (memberships ?? [])
-          .filter((m) => m.teams?.created_by === userId)
+          .filter((m) => memberTeam(m)?.created_by === userId)
           .map((m) => m.team_id);
         const allTeamIds = (memberships ?? []).map((m) => m.team_id);
 
@@ -1415,7 +1418,7 @@ export const api = {
           id: r.id,
           team_id: r.team_id,
           email: r.email,
-          teamName: r.teams?.name ?? "Unknown team",
+          teamName: memberTeam(r)?.name ?? "Unknown team",
         }));
       },
     },

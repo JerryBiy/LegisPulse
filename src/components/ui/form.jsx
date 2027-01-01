@@ -8,8 +8,9 @@ import { Label } from "@/components/ui/label"
 
 const Form = FormProvider
 
-const FormFieldContext = React.createContext({})
+const FormFieldContext = React.createContext(/** @type {{name: string} | null} */ (null))
 
+/** @param {import("react-hook-form").ControllerProps} props */
 const FormField = (
   {
     ...props
@@ -27,12 +28,11 @@ const useFormField = () => {
   const itemContext = React.useContext(FormItemContext)
   const { getFieldState, formState } = useFormContext()
 
-  const fieldState = getFieldState(fieldContext.name, formState)
-
   if (!fieldContext) {
     throw new Error("useFormField should be used within <FormField>")
   }
 
+  const fieldState = getFieldState(fieldContext.name, formState)
   const { id } = itemContext
 
   return {
@@ -45,9 +45,14 @@ const useFormField = () => {
   }
 }
 
-const FormItemContext = React.createContext({})
+const FormItemContext = React.createContext({ id: "" })
 
-const FormItem = React.forwardRef(({ className, ...props }, ref) => {
+const FormItem = React.forwardRef(
+  /**
+   * @param {React.ComponentPropsWithoutRef<'div'>} props
+   * @param {React.ForwardedRef<React.ElementRef<'div'>>} ref
+   */
+  ({ className, ...props }, ref) => {
   const id = React.useId()
 
   return (
@@ -58,7 +63,12 @@ const FormItem = React.forwardRef(({ className, ...props }, ref) => {
 })
 FormItem.displayName = "FormItem"
 
-const FormLabel = React.forwardRef(({ className, ...props }, ref) => {
+const FormLabel = React.forwardRef(
+  /**
+   * @param {React.ComponentPropsWithoutRef<typeof Label>} props
+   * @param {React.ForwardedRef<React.ElementRef<typeof Label>>} ref
+   */
+  ({ className, ...props }, ref) => {
   const { error, formItemId } = useFormField()
 
   return (
@@ -71,7 +81,12 @@ const FormLabel = React.forwardRef(({ className, ...props }, ref) => {
 })
 FormLabel.displayName = "FormLabel"
 
-const FormControl = React.forwardRef(({ ...props }, ref) => {
+const FormControl = React.forwardRef(
+  /**
+   * @param {React.ComponentPropsWithoutRef<typeof Slot>} props
+   * @param {React.ForwardedRef<React.ElementRef<typeof Slot>>} ref
+   */
+  ({ ...props }, ref) => {
   const { error, formItemId, formDescriptionId, formMessageId } = useFormField()
 
   return (
@@ -89,7 +104,12 @@ const FormControl = React.forwardRef(({ ...props }, ref) => {
 })
 FormControl.displayName = "FormControl"
 
-const FormDescription = React.forwardRef(({ className, ...props }, ref) => {
+const FormDescription = React.forwardRef(
+  /**
+   * @param {React.ComponentPropsWithoutRef<'p'>} props
+   * @param {React.ForwardedRef<React.ElementRef<'p'>>} ref
+   */
+  ({ className, ...props }, ref) => {
   const { formDescriptionId } = useFormField()
 
   return (
@@ -102,7 +122,12 @@ const FormDescription = React.forwardRef(({ className, ...props }, ref) => {
 })
 FormDescription.displayName = "FormDescription"
 
-const FormMessage = React.forwardRef(({ className, children, ...props }, ref) => {
+const FormMessage = React.forwardRef(
+  /**
+   * @param {React.ComponentPropsWithoutRef<'p'>} props
+   * @param {React.ForwardedRef<React.ElementRef<'p'>>} ref
+   */
+  ({ className, children, ...props }, ref) => {
   const { error, formMessageId } = useFormField()
   const body = error ? String(error?.message) : children
 

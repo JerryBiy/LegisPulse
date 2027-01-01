@@ -2,7 +2,7 @@
 
 **Local implementation for review · 1 January 2027**
 
-Branch `phase-1/staging` in an isolated working copy. Base `0779605626000f781ecbeba08ff8d87855f56d53`. No push, hosted database migration, deployment, key rotation, mail or real provider call was made. The existing hosted project's classification remains unresolved. Treat it as protected even though the product has no real users yet.
+Branch `phase-1/staging` in an isolated working copy. Base `0779605626000f781ecbeba08ff8d87855f56d53`. The branch is published to JerryBiy/LegisPulse on GitHub. There was no merge to main, hosted database migration, deployment, key rotation, mail or real provider call. The existing hosted project's classification remains unresolved. Treat it as protected even though the product has no real users yet.
 
 ## What to try
 
@@ -29,11 +29,12 @@ $env:VITE_AUTO_SYNC='false'
 $env:PULSE_OFFLINE='true'
 npm run build
 npm run lint
-node --test --test-reporter=spec server/*.test.js staging/rls.test.mjs
+npm run typecheck
+npm test
 node staging/local.mjs
 ```
 
-With an existing Playwright installation resolvable from Node, run `node staging/browser.cjs`. Set BROWSER_PATH to a local Edge or Chromium executable if required. The driver intercepts external page traffic and uses no real sign-in. The optional Phase 0 regression probes in the evidence pack run from this checkout with `node path/to/probes.cjs` alongside their fixtures.json. They have six known failures. The preview handles selected workflows only. Unimplemented reads return empty results and unsupported writes are denied. Use the database test suite for file and background policies.
+With an existing Playwright installation resolvable from Node, run `node staging/browser.cjs`. Set BROWSER_PATH to a local Edge or Chromium executable if required. The driver intercepts external page traffic and uses no real sign-in. The test command runs the Node and database suites and then the legislative checks in staging/probes.cjs. The preview handles selected workflows only. Unimplemented reads return empty results and unsupported writes are denied. Use the database test suite for file and background policies.
 
 ## Permissions
 
@@ -83,8 +84,8 @@ The example environment disables outbound work. PULSE_OFFLINE blocks Node jobs, 
 
 ## Dependencies and known limitations
 
-The implementation keeps Supabase Auth and JS, PostgreSQL row security, React Query, React 18, existing routes, the bill mapping code and the Node server. PGlite 0.3.16 is an isolated Apache-2.0 test dependency selected for PostgreSQL 17 compatibility without Docker. Real Supabase gateway, Storage and Realtime behavior is outside this simulation. The router was moved to 7.18.8 and the editor to the maintained React 18-compatible MIT wrapper react-quill-new 3.8.3. Two unused direct dependencies, jsPDF and Zod, had no imports in this revision and were removed. The worker uses a Node 24 base, a lockfile install and distribution packages. The image was not built here.
+The implementation keeps Supabase Auth and JS, PostgreSQL row security, React Query, React 18, existing routes, the bill mapping code and the Node server. PGlite 0.3.16 is an isolated Apache-2.0 test dependency selected for PostgreSQL 17 compatibility without Docker. Real Supabase gateway, Storage and Realtime behavior is outside this simulation. The router was moved to 7.18.8 and the editor to the maintained React 18-compatible MIT wrapper react-quill-new 3.7.0 and Quill 2.0.2. Two unused direct dependencies, jsPDF and Zod, had no imports in this revision and were removed. The worker uses a Node 24 base, a lockfile install and distribution packages. The image was not built here.
 
-The local audit went from 33 app entries including 3 critical and 18 high to 4 entries with no critical or high. Two moderate entries concern glob and minimatch. Two low entries concern Quill's HTML export and wrapper. Retain the editor allowlist, avoid unsanitized HTML export and recheck updates before deployment. Worker audit went from one high to zero. Do not force major downgrades as an automatic fix.
+The initial audit found 33 app entries, including 3 critical and 18 high, and one high worker entry. The app, staging and worker lockfiles now report zero npm audit entries. Sucrase 3.35.1 eliminates the old glob dependency. Pinning the editor wrapper and its compatible Quill release avoids the flagged Quill 2.0.3 package. This is a version selection and does not establish an upstream security fix. Editor input, changed content and displayed content are filtered through the existing HTML allowlist. Recheck before upgrading. The project still uses checkJs for the entire source tree. Component annotations reuse the corresponding React and Radix props and refs.
 
 References include [Supabase row security](https://supabase.com/docs/guides/database/postgres/row-level-security), [Storage controls](https://supabase.com/docs/guides/storage/security/access-control), [Vite advisory](https://github.com/advisories/GHSA-p4f5-76q4-ffq7), [React Router upgrade](https://reactrouter.com/upgrading/v6), [Quill wrapper](https://github.com/VaguelySerious/react-quill), [Quill advisory](https://github.com/advisories/GHSA-v3m3-f69x-jf25) and [PGlite](https://github.com/electric-sql/pglite).

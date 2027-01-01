@@ -102,22 +102,22 @@ export function sanitizeRichTextHtml(value) {
   if (typeof DOMParser === "undefined") return escapeHtml(html);
 
   const documentValue = new DOMParser().parseFromString(html, "text/html");
-  for (const element of [...documentValue.body.querySelectorAll("*")]) {
+  for (const element of Array.from(documentValue.body.querySelectorAll("*"))) {
     if (!ALLOWED_TAGS.has(element.tagName)) {
-      element.replaceWith(...element.childNodes);
+      element.replaceWith(...Array.from(element.childNodes));
       continue;
     }
 
     const list = element.tagName === "LI" ? element.getAttribute("data-list") : null;
     const href = element.tagName === "A" ? element.getAttribute("href") : null;
-    for (const attribute of [...element.attributes]) {
+    for (const attribute of Array.from(element.attributes)) {
       element.removeAttribute(attribute.name);
     }
 
     if (list === "bullet" || list === "ordered") element.setAttribute("data-list",list);
     if (element.tagName === "A") {
       if (!isSafeLink(href)) {
-        element.replaceWith(...element.childNodes);
+        element.replaceWith(...Array.from(element.childNodes));
         continue;
       }
       element.setAttribute("href", href);
@@ -205,7 +205,7 @@ export function RichTextEditor({
   onChange,
   placeholder,
   minHeight = 120,
-  className,
+  className = "",
 }) {
   const reactId = useId();
   const toolbarId = `rich-editor-toolbar-${reactId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
@@ -237,7 +237,7 @@ export function RichTextEditor({
         theme="snow"
         value={sanitizeRichTextHtml(value)}
         onChange={(nextValue) =>
-          onChange(EMPTY_EDITOR_VALUES.has(nextValue.trim()) ? "" : nextValue)
+          onChange(sanitizeRichTextHtml(nextValue))
         }
         modules={modules}
         formats={FORMATS}
@@ -248,7 +248,7 @@ export function RichTextEditor({
   );
 }
 
-export function RichTextContent({ value, emptyText = "Not yet provided.", className }) {
+export function RichTextContent({ value, emptyText = "Not yet provided.", className = "" }) {
   const safeHtml = sanitizeRichTextHtml(value);
   if (!richTextHasContent(safeHtml)) {
     return <p className="text-slate-400 italic text-sm">{emptyText}</p>;

@@ -100,14 +100,14 @@ export default function BillCard({
   onViewDetails,
   onToggleTracking,
   isTracked,
-  isInTeam,
-  onAddToTeam,
-  teamButtonLabel,
-  teamMeta,
-  teams,
-  teamBillMap,
-  onToggleTeamBill,
-  lcTracking,
+  isInTeam = undefined,
+  onAddToTeam = undefined,
+  teamButtonLabel = undefined,
+  teamMeta = undefined,
+  teams = undefined,
+  teamBillMap = undefined,
+  onToggleTeamBill = undefined,
+  lcTracking = undefined,
 }) {
   const ChamberIcon = getChamberIcon(bill.chamber);
   const [showAllSponsors, setShowAllSponsors] = useState(false);

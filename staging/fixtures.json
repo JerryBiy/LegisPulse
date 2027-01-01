@@ -1,0 +1,290 @@
+{
+  "synthetic": true,
+  "description": "Fictional test data only. All IDs are local. No recordings, real identity claims, network URLs or credentials.",
+  "items": [
+    [
+      "GA",
+      9001,
+      "HB 10"
+    ],
+    [
+      "GA",
+      9001,
+      "HR 10"
+    ],
+    [
+      "GA",
+      9001,
+      "SB 10"
+    ],
+    [
+      "GA",
+      9001,
+      "SR 10"
+    ],
+    [
+      "GA",
+      9002,
+      "HB 10"
+    ],
+    [
+      "ZZ",
+      9001,
+      "HB 10"
+    ]
+  ],
+  "sessions": [
+    {
+      "id": 9001,
+      "label": "2025–26 regular"
+    },
+    {
+      "id": 9002,
+      "label": "2026 special"
+    }
+  ],
+  "ranges": [
+    [
+      0,
+      0
+    ],
+    [
+      1,
+      0
+    ],
+    [
+      100,
+      0
+    ],
+    [
+      101,
+      1
+    ],
+    [
+      200,
+      1
+    ],
+    [
+      201,
+      2
+    ],
+    [
+      1500,
+      14
+    ],
+    [
+      1501,
+      15
+    ],
+    [
+      2301,
+      23
+    ]
+  ],
+  "lc": [
+    "LC 52 2837S",
+    "LC 82 2837RCS",
+    "LC 112 2847HS",
+    "LC 12 3847SCS"
+  ],
+  "gaAscending": [
+    {
+      "lc": "LC 52 1000",
+      "key": "A"
+    },
+    {
+      "lc": "LC 52 2000HS",
+      "key": "B",
+      "chamber": "House"
+    },
+    {
+      "lc": "LC 52 3000SCS",
+      "key": "C",
+      "chamber": "Senate"
+    }
+  ],
+  "scanNewest": [
+    {
+      "doc": "C"
+    },
+    {
+      "doc": "A"
+    }
+  ],
+  "meetings": [
+    {
+      "id": 51,
+      "subject": "House Rules LD 28",
+      "start": "2026-03-03T13:00:00Z",
+      "chamber": 1,
+      "agendaUri": "https://fixture.invalid/am",
+      "text": "HB 10, SR 4. HB10",
+      "expected": [
+        "HB 10",
+        "SR 4"
+      ]
+    },
+    {
+      "id": 52,
+      "subject": "House Rules LD 28",
+      "start": "2026-03-03T19:00:00Z",
+      "chamber": 1,
+      "agendaUri": "https://fixture.invalid/pm",
+      "text": "SB 20 and HR 9",
+      "expected": [
+        "SB 20",
+        "HR 9"
+      ]
+    }
+  ],
+  "special": [
+    {
+      "title": "Floor Session LD1",
+      "start": "2026-06-04"
+    },
+    {
+      "title": "Floor Session LD2",
+      "start": "2026-06-05"
+    }
+  ],
+  "noteCases": {
+    "purpose": "Proposed expected results for staging only. These are not assertions about the connected database.",
+    "memberships": [
+      [
+        "u1",
+        "o1",
+        "t1",
+        "owner"
+      ],
+      [
+        "u2",
+        "o1",
+        "t1",
+        "member"
+      ],
+      [
+        "u2",
+        "o2",
+        "t2",
+        "viewer"
+      ],
+      [
+        "u3",
+        "o2",
+        "t2",
+        "admin"
+      ],
+      [
+        "u4",
+        "o1",
+        "t1",
+        "revoked"
+      ]
+    ],
+    "notes": [
+      [
+        "n1",
+        "u1",
+        "o1",
+        null,
+        "private"
+      ],
+      [
+        "n2",
+        "u1",
+        "o1",
+        "t1",
+        "team"
+      ],
+      [
+        "n3",
+        "u3",
+        "o2",
+        "t2",
+        "team"
+      ]
+    ],
+    "checks": [
+      [
+        "u1",
+        "o1",
+        "t1",
+        "n1",
+        "read",
+        "allow"
+      ],
+      [
+        "u2",
+        "o1",
+        "t1",
+        "n1",
+        "read",
+        "deny"
+      ],
+      [
+        "u2",
+        "o1",
+        "t1",
+        "n2",
+        "read",
+        "allow"
+      ],
+      [
+        "u2",
+        "o1",
+        "t1",
+        "n3",
+        "read",
+        "deny"
+      ],
+      [
+        "u2",
+        "o2",
+        "t2",
+        "n3",
+        "read",
+        "allow"
+      ],
+      [
+        "u2",
+        "o2",
+        "t2",
+        "n3",
+        "edit",
+        "deny"
+      ],
+      [
+        "u3",
+        "o2",
+        "t2",
+        "n2",
+        "read",
+        "deny"
+      ],
+      [
+        "u4",
+        "o1",
+        "t1",
+        "n2",
+        "read",
+        "deny"
+      ]
+    ],
+    "repeatThrough": [
+      "item API",
+      "search",
+      "export",
+      "file",
+      "realtime",
+      "warm cache",
+      "queued notification",
+      "AI retrieval"
+    ],
+    "profiles": [
+      "representative",
+      "staff",
+      "analyst",
+      "mayor (disabled)"
+    ]
+  }
+}

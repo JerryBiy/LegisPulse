@@ -7,7 +7,7 @@ export const isTabAudioCaptureSupported = () =>
   typeof MediaRecorder !== "undefined";
 
 /** Transcribe a single audio blob via Whisper. Returns plain text. */
-export async function transcribeAudioBlob(blob, { language } = {}) {
+export async function transcribeAudioBlob(blob, { language = undefined } = {}) {
   if (!blob || blob.size < 2000) return ""; // near-silent / empty window
 
   const form = new FormData();

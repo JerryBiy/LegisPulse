@@ -291,7 +291,7 @@ export default function MeetingWorkspace() {
     [bills],
   );
 
-  const { data: officialNumbers = [], isLoading: agendaLoading } = useQuery({
+  const { data: officialNumbers = [], isLoading: agendaLoading, isError: agendaFailed, refetch: retryAgenda } = useQuery({
     queryKey: ["meetingOfficialAgenda", state, sessionId, meetingId, meeting?.agendaUrl],
     queryFn: () => parseAgendaBills(meeting.agendaUrl),
     enabled: Boolean(meeting?.agendaUrl),
@@ -322,8 +322,10 @@ export default function MeetingWorkspace() {
   }, [meeting, routedMeeting]);
 
   const { data: workspace, isLoading: workspaceLoading } = useQuery({
-    queryKey: ["meetingAgendaWorkspace", state, sessionId, meetingId],
-    queryFn: () => meetingAgenda.ensure(workspaceMeeting, officialBills, sessionId, state),
+    queryKey: ["meetingAgendaWorkspace", state, sessionId, meetingId, agendaFailed],
+    queryFn: () => agendaFailed
+      ? meetingAgenda.getWorkspace(meetingId, sessionId, state)
+      : meetingAgenda.ensure(workspaceMeeting, officialBills, sessionId, state),
     enabled:
       Boolean(workspaceMeeting && sessionId) &&
       !billsLoading &&
@@ -472,7 +474,7 @@ export default function MeetingWorkspace() {
               <p className="mt-1 text-sm text-slate-500">The official agenda is preserved. Reorder, add, or remove bills here as the meeting changes.</p>
             </div>
             <div className="flex gap-2">
-              <Button variant="outline" onClick={() => resetMutation.mutate()} disabled={!workspace || resetMutation.isPending}>
+              <Button variant="outline" onClick={() => resetMutation.mutate()} disabled={agendaFailed || !workspace || resetMutation.isPending}>
                 <RefreshCcw className="mr-2 h-4 w-4" /> Reset
               </Button>
               <Button onClick={() => setAddBillOpen(true)} disabled={!workspace}>
@@ -481,9 +483,13 @@ export default function MeetingWorkspace() {
             </div>
           </div>
 
+          {agendaFailed && <p role="alert" className="mb-3 text-sm text-amber-800">
+            The published agenda could not be read. Existing work has been preserved.
+            <button className="ml-2 underline" onClick={() => retryAgenda()}>Retry</button>
+          </p>}
           {loading ? (
             <div className="flex items-center justify-center py-14 text-slate-500"><Loader2 className="mr-2 h-5 w-5 animate-spin" />Preparing workspace…</div>
-          ) : agendaItems.length === 0 ? (
+          ) : agendaFailed && !workspace ? null : agendaItems.length === 0 ? (
             <div className="rounded-xl border border-dashed p-10 text-center">
               <FileText className="mx-auto mb-3 h-8 w-8 text-slate-300" />
               <p className="font-medium">No bills on the working agenda</p>

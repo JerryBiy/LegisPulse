@@ -1135,6 +1135,9 @@ export default function CalendarPage() {
               </Button>
             </div>
 
+            {billFilter !== "all" && focusedAgendaQueries.some(q => q.isError) && (
+              <p role="status" className="text-sm text-amber-800">Some agendas could not be read. Filtered results may be incomplete.</p>
+            )}
             <div className="flex items-center gap-2 sm:ml-auto">
               {view !== "month" && (
                 <>
@@ -2526,9 +2529,15 @@ function LegislativeEventModal({
             <div>
               <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2 flex items-center gap-1.5">
                 <FileText className="w-3.5 h-3.5" />
-                Bills on Agenda ({billsOnAgenda.length})
+                Bills on Agenda {!agendaBillsQuery.isError && "(" + billsOnAgenda.length + ")"}
               </h4>
-              {agendaBillsQuery.isLoading ? (
+              {agendaBillsQuery.isError && (
+                <p role="alert" className="text-sm text-amber-800">
+                  Could not read the latest agenda. {billsOnAgenda.length > 0 && "Showing the last saved list."}
+                  <button className="ml-2 underline" onClick={() => agendaBillsQuery.refetch()}>Retry</button>
+                </p>
+              )}
+              {agendaBillsQuery.isError && !billsOnAgenda.length ? null : agendaBillsQuery.isLoading ? (
                 <p className="text-sm text-slate-500">
                   Reading the published meeting agenda...
                 </p>

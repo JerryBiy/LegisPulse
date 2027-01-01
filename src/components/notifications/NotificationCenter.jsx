@@ -18,7 +18,7 @@ import { useLegislativeSession } from "@/lib/LegislativeSessionContext";
 
 export default function NotificationCenter({
   userId,
-  onClose: _onClose,
+  onClose: _onClose = undefined,
   onChange,
 }) {
   const { state, selectedSessionId, isReady } = useLegislativeSession();

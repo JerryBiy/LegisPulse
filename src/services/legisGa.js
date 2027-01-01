@@ -326,7 +326,7 @@ function extractVersionLc(name) {
 // after the last "/" when present (e.g. "9886S/HS" → HS → House,
 // "9902S/RCS" → RCS → Senate), else the letters right after the number.
 // "/A" (amendment) carries no chamber.
-function versionChamber(name) {
+export function versionChamber(name) {
   const n = String(name || "").toLowerCase();
   if (/\bsen(ate)?\b/.test(n)) return "Senate";
   if (/\bhou(se)?\b/.test(n)) return "House";
@@ -339,16 +339,15 @@ function versionChamber(name) {
     const m = lc.match(/\d+([A-Z]+)\s*$/i);
     sfx = m ? m[1].toUpperCase() : "";
   }
-  if (sfx.includes("H")) return "House";
-  if (sfx.includes("S")) return "Senate";
+  if (["HS","HCS"].includes(sfx)) return "House";
+  if (["SS","SCS","RCS"].includes(sfx)) return "Senate";
   return null;
 }
 
 /**
  * Fetch the LC-bearing versions for a bill from legis.ga.gov, oldest first.
  * Each entry = { versionNumber, name, lc, chamber, isCurrent }. Floor
- * amendments and other non-LC entries are excluded so the list maps 1:1
- * to LegiScan's substantive text versions.
+ * amendments and other non-LC entries are excluded before comparing source labels.
  *
  * @param {number} legislationId legis.ga.gov internal legislation id
  */

@@ -33,7 +33,7 @@ function formatTime(iso) {
   if (!iso) return "";
   const d = new Date(iso);
   const now = new Date();
-  const diffMs = now - d;
+  const diffMs = now.getTime() - d.getTime();
   const diffDays = diffMs / (1000 * 60 * 60 * 24);
   if (diffDays < 1)
     return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -220,6 +220,7 @@ export default function TeamChat({ teamId }) {
     return () => clearInterval(iv);
   }, []);
 
+  /** @typedef {Awaited<ReturnType<typeof api.entities.TeamChat.getMessages>>} ChatRows */
   const cacheKey = ["teamChat", teamId, authUser?.id];
 
   // ── Load messages ─────────────────────────────────────────────────────────
@@ -238,13 +239,13 @@ export default function TeamChat({ teamId }) {
     const channel = api.entities.TeamChat.subscribeToMessages(
       teamId,
       async (newMsg) => {
-        const current = queryClient.getQueryData(cacheKey) ?? [];
+        const current = /** @type {ChatRows} */ (queryClient.getQueryData(cacheKey) ?? []);
         if (current.some((m) => m.id === newMsg.id)) return;
         const enriched = await api.entities.TeamChat.enrichMessage(
           newMsg,
           teamId,
         ).catch(() => ({ ...newMsg, profiles: null }));
-        queryClient.setQueryData(cacheKey, (prev = []) => {
+        queryClient.setQueryData(cacheKey, (/** @type {ChatRows} */ prev = []) => {
           if (prev.some((m) => m.id === enriched.id)) return prev;
           return [...prev, enriched];
         });
@@ -339,7 +340,7 @@ export default function TeamChat({ teamId }) {
       attachment_size: pendingFile?.size ?? null,
       _optimistic: true,
     };
-    queryClient.setQueryData(cacheKey, (prev = []) => [...prev, optimistic]);
+    queryClient.setQueryData(cacheKey, (/** @type {ChatRows} */ prev = []) => [...prev, optimistic]);
     setDraft("");
     const fileToUpload = pendingFile;
     setPendingFile(null);
@@ -357,12 +358,12 @@ export default function TeamChat({ teamId }) {
         text || "",
         attachment,
       );
-      queryClient.setQueryData(cacheKey, (prev = []) =>
+      queryClient.setQueryData(cacheKey, (/** @type {ChatRows} */ prev = []) =>
         prev.map((m) => (m.id === tempId ? saved : m)),
       );
     } catch (err) {
       setSendError(err?.message ?? "Failed to send message.");
-      queryClient.setQueryData(cacheKey, (prev = []) =>
+      queryClient.setQueryData(cacheKey, (/** @type {ChatRows} */ prev = []) =>
         prev.filter((m) => m.id !== tempId),
       );
       setDraft(text);
@@ -381,7 +382,7 @@ export default function TeamChat({ teamId }) {
 
   // ── Delete ────────────────────────────────────────────────────────────────
   const handleDelete = async (msgId) => {
-    queryClient.setQueryData(cacheKey, (prev = []) =>
+    queryClient.setQueryData(cacheKey, (/** @type {ChatRows} */ prev = []) =>
       prev.filter((m) => m.id !== msgId),
     );
     try {

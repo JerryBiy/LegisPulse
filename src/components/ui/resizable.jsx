@@ -5,6 +5,7 @@ import * as ResizablePrimitive from "react-resizable-panels"
 
 import { cn } from "@/lib/utils"
 
+/** @param {import("react").ComponentProps<typeof ResizablePrimitive.PanelGroup>} props */
 const ResizablePanelGroup = ({
   className,
   ...props

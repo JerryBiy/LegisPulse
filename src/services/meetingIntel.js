@@ -49,17 +49,13 @@ export const extractBillNumbers = (text) => {
 /**
  * Parse the bills referenced in a meeting's agenda PDF.
  * Returns a de-duplicated array of pretty bill numbers (e.g. ["SB 3EX", "HB 12"]).
- * Returns [] if the agenda can't be fetched/parsed (non-fatal).
+ * Unreadable files reject so a failed download cannot overwrite a working agenda.
  */
 export async function parseAgendaBills(agendaUrl) {
   if (!agendaUrl) return [];
-  try {
-    const text = await extractTextFromPdfUrl(agendaUrl);
-    return extractBillNumbers(text);
-  } catch (err) {
-    console.warn("Agenda parse failed:", err?.message || err);
-    return [];
-  }
+  const text = await extractTextFromPdfUrl(agendaUrl).catch(() => "");
+  if (!text?.trim()) throw new Error("The agenda could not be read. Open the original PDF or retry.");
+  return extractBillNumbers(text);
 }
 
 /**

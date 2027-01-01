@@ -6,9 +6,7 @@ const COLLAPSE_THRESHOLD = 80;
  * Hook for drag-resizable height with auto-collapse.
  * Returns { height, collapsed, onMouseDown, toggle }.
  *
- * @param {string}  storageKey    localStorage key for persisting height
- * @param {number}  defaultHeight default height in px (default 480)
- * @param {number}  minHeight     minimum height before collapse zone (default 120)
+ * @param {{storageKey: string, defaultHeight?: number, minHeight?: number}} options
  */
 export function useResizableHeight({
   storageKey,
