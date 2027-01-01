@@ -65,4 +65,33 @@ end $$;
 create trigger pulse_assignment_scope before insert or update of policy_assistant on public.team_bills
  for each row execute function pulse.assignment_scope();
 revoke execute on function pulse.assignment_scope() from public,anon,authenticated;
+
+-- Older hosted installations may lack the profile repair policy from 001.
+-- The profile binding trigger in 044 derives the email from the signed-in account.
+drop policy if exists "Users can insert their own profile" on public.profiles;
+create policy "Users can insert their own profile" on public.profiles for insert to authenticated
+ with check ((select auth.uid())=id);
+
+-- Avatar URLs still work. The Storage API only needs to list the caller's own files for upserts.
+drop policy if exists "Anyone can read profile avatars" on storage.objects;
+create policy pulse_own_avatar on storage.objects for select to authenticated
+ using (bucket_id='profile-avatars' and (storage.foldername(name))[1]=(select auth.uid())::text);
+
+-- Restrict internal functions even on projects that automatically grant new RPCs.
+-- my_team_ids is an optional legacy helper, separate from the active get_my_team_ids.
+do $$ declare f regprocedure;
+begin
+ for f in select p.oid::regprocedure from pg_proc p where p.pronamespace='public'::regnamespace
+ and p.pronargs=0 and p.proname in ('handle_new_user','my_team_ids','trg_assign_team_code',
+ 'update_bill_lc_history_timestamp','update_calendar_event_timestamp','update_ga_meetings_cache_timestamp',
+ 'update_meeting_transcript_timestamp','generate_unique_team_code','set_meeting_note_comment_metadata',
+ 'set_meeting_workflow_metadata') loop
+   execute format('revoke execute on function %s from public,anon,authenticated',f);
+   execute format('alter function %s set search_path to %L',f,'');
+ end loop;
+end $$;
+revoke execute on function public.hydrate_cached_session_bills(text,bigint),
+ public.sync_session_bills(text,bigint,jsonb) from public,anon;
+grant execute on function public.hydrate_cached_session_bills(text,bigint),
+ public.sync_session_bills(text,bigint,jsonb) to authenticated;
 commit;

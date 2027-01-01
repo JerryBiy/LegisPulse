@@ -3,6 +3,19 @@ import { defineConfig } from "vite";
 
 // https://vite.dev/config/
 export default defineConfig({
+  // Older Render environments may still define VITE_* provider secrets.
+  // Expose only the public settings used by this app, including in dev mode.
+  envPrefix: [
+    "VITE_SUPABASE_URL", "VITE_SUPABASE_ANON_KEY", "VITE_AUTO_SYNC",
+    "VITE_LEGISCAN_ENABLED", "VITE_OPENSTATES_ENABLED",
+    "VITE_LEGIS_GA_LEGISCAN_SESSION_ID", "VITE_LEGIS_GA_SESSION_ID",
+    "VITE_BASE44_APP_ID", "VITE_BASE44_FUNCTIONS_VERSION", "VITE_BASE44_APP_BASE_URL",
+  ],
+  // Preserve an existing Open States integration with a boolean only.
+  define: process.env.RENDER === "true" && process.env.VITE_OPENSTATES_ENABLED === undefined
+    && (process.env.OPENSTATES_API_KEY ?? process.env.VITE_OPENSTATES_API_KEY)
+      ? { "import.meta.env.VITE_OPENSTATES_ENABLED": JSON.stringify("true") }
+      : {},
   logLevel: "info", // Suppress warnings, only show errors
   plugins: [react()],
   server: {

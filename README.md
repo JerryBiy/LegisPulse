@@ -1,4 +1,4 @@
-> **Phase 1 · Local staging**  See [the staging guide](docs/phase-1/Guide.md) before running anything. The original deployment notes below describe the legacy app. Never replay historical migrations against an existing project.
+> **Phase 1**  See the [deployment and testing guide](docs/phase-1/Guide.md) for the existing Supabase project, Render settings and local checks. Never replay historical migrations against this project.
 
 # LegisPulse
 
@@ -350,12 +350,13 @@ npm run typecheck
 
 ## Deploying
 
-The Vite static build can deploy to **Vercel** or **Netlify**. However, the **LC-number scraper requires a Node host** that runs `npm start` (`server.js`) — deploy to **Render** (or a similar US-based Node host) so the scheduler and `POST /api/lc-recheck` endpoint can reach legis.ga.gov.
+LegisPulse uses a Render Node Web Service. Build with `npm ci && npm run build` and start with `npm start`. The server provides the Vite bundle, the authenticated provider routes and the scheduled checks. Set `PULSE_OFFLINE=false` on Render or leave it unset. The local offline example binds only to loopback. Free instances sleep when idle, so in-process schedules are best effort.
 
 Add these environment variables in your hosting dashboard:
 
 - `LEGISCAN_API_KEY`
-- `OPENAI_API_KEY`
+- `OPENAI_API_KEY` and `PULSE_AI_ENABLED=true` to enable the AI and dictation routes
+- optional `OPENSTATES_API_KEY` and `VITE_OPENSTATES_ENABLED=true`
 - `VITE_SUPABASE_URL`
 - `VITE_SUPABASE_ANON_KEY`
 - optional `VITE_LEGIS_GA_LEGISCAN_SESSION_ID` override
@@ -370,7 +371,7 @@ For the LC scraper (Node host only): `SUPABASE_URL`,
 
 ## Security Warning (Important)
 
-Only publishable configuration may use the `VITE_` prefix. Serve `/api/providers/*` from the authenticated Node backend on the same origin. The staging preview disables all providers.
+Only publishable configuration may use the `VITE_` prefix. Serve `/api/providers/*` from the authenticated Node backend on the same origin. The staging preview disables all providers. Rotate provider keys that shipped in older browser builds. Render's Node process accepts the old variable names during transition. Explicit server settings take priority, including empty values. Vite limits browser variables to the public settings in `vite.config.js`. Remove all three obsolete provider variables after rotation.
 
 ## Project Structure (high level)
 

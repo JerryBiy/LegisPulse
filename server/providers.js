@@ -22,8 +22,11 @@ function json(raw) {
   fail(400);
 }
 async function verified(token,env) {
-  if(!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) fail(503);
-  const client=createClient(env.SUPABASE_URL,env.SUPABASE_ANON_KEY,{
+  // Render may already provide this public pair for the browser build.
+  const url=env.SUPABASE_URL || env.VITE_SUPABASE_URL;
+  const key=env.SUPABASE_ANON_KEY || env.VITE_SUPABASE_ANON_KEY;
+  if(!url || !key || (env.VITE_SUPABASE_URL && url!==env.VITE_SUPABASE_URL)) fail(503);
+  const client=createClient(url,key,{
     global:{headers:{Authorization:"Bearer "+token}},
     auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}
   });
@@ -40,7 +43,18 @@ function consume(key,max){
   if(++rate.count>max)fail(429);
   usage.set(key,rate);
 }
-export function buildProviderHandler({env=process.env, authenticate=verified, send=fetch}={}) {
+// Only the Node process reads legacy Render variables during key rotation.
+// An explicit server setting, including an empty one, always wins.
+export function providerSettings(env) {
+  if (env.RENDER !== "true") return env;
+  return {
+    ...env,
+    LEGISCAN_API_KEY: env.LEGISCAN_API_KEY ?? env.VITE_LEGISCAN_API_KEY,
+    OPENSTATES_API_KEY: env.OPENSTATES_API_KEY ?? env.VITE_OPENSTATES_API_KEY,
+    OPENAI_API_KEY: env.OPENAI_API_KEY ?? env.VITE_OPENAI_API_KEY,
+  };
+}
+export function buildProviderHandler({env=providerSettings(process.env), authenticate=verified, send=fetch}={}) {
  return async function provider(req,res,kind){
   res.setHeader("Cache-Control","no-store");
   res.setHeader("Content-Type","application/json");

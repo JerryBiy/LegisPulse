@@ -35,7 +35,7 @@
 //   TRANSCRIBE_SHARED_SECRET  required in the worker and Edge environment as
 //                             `x-transcribe-secret` header.
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "npm:@supabase/supabase-js@2.98.0";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -169,7 +169,7 @@ Deno.serve(async (req) => {
   await supabase
     .from("meeting_transcripts")
     .update({ transcript_text: merged, status: "live" })
-    .eq("id", transcriptId).eq("status","live");
+    .eq("id", transcriptId).in("status", ["requested", "live"]);
 
   return json({ ok: true, text });
 });

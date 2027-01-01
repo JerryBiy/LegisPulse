@@ -34,7 +34,28 @@ test('Phase 1 isolated PostgreSQL rehearsal',async t=>{
  await seed(db)
  const before=await digest()
  const backup=await db.dumpDataDir('gzip')
+ // Exercise both the hosted legacy baseline and the clean replay below.
+ await db.exec(`drop policy "Users can insert their own profile" on public.profiles;
+   create function public.my_team_ids() returns setof uuid language sql security definer
+   as $$select team_id from public.team_members where user_id=auth.uid()$$;`)
  await migrate(db)
+ await t.test('Older installations restrict internal RPCs, repair profiles and scope avatar listings',async()=>{
+  const exposed=await admin(`select proname from pg_proc where pronamespace='public'::regnamespace
+   and prosecdef and has_function_privilege('anon',oid,'execute')`)
+  assert.deepEqual(exposed,[])
+  await denied(run(1,'select my_team_ids()'))
+  assert.equal((await admin(`select count(*)::int n from pg_policies where schemaname='public'
+    and tablename='profiles' and cmd='INSERT' and roles='{authenticated}'`))[0].n,1)
+  await db.transaction(async tx=>{
+   await tx.query("insert into storage.objects(bucket_id,name) values('profile-avatars',$1),('profile-avatars',$2)",[user(1)+'/a.png',user(2)+'/b.png'])
+   await tx.exec('set local role authenticated')
+   await tx.query("select set_config('request.jwt.claim.sub',$1,true)",[user(1)])
+   const files=await tx.query("select name from storage.objects where bucket_id='profile-avatars'")
+   assert.deepEqual(files.rows,[{name:user(1)+'/a.png'}])
+   await tx.exec('reset role')
+   await tx.query("delete from storage.objects where bucket_id='profile-avatars' and name in ($1,$2)",[user(1)+'/a.png',user(2)+'/b.png'])
+  })
+ })
  await t.test('Ownership and legacy references reconcile',async()=>{
   assert.deepEqual(await digest(),before)
   console.log('Reconciled rows',JSON.stringify(Object.fromEntries(Object.entries(before).map(([k,v])=>[k,v.n]))))

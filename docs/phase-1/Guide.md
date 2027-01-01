@@ -1,8 +1,20 @@
-# LegisPulse · Phase 1 staging guide
+# LegisPulse · Phase 1 deployment and testing
 
-**Local implementation for review · 1 January 2027**
+**Existing Supabase project and Render Web Service · 1 January 2027**
 
-Branch `phase-1/staging` in an isolated working copy. Base `0779605626000f781ecbeba08ff8d87855f56d53`. The branch is published to JerryBiy/LegisPulse on GitHub. There was no merge to main, hosted database migration, deployment, key rotation, mail or real provider call. The existing hosted project's classification remains unresolved. Treat it as protected even though the product has no real users yet.
+The existing project is the approved pre-launch testing backend. Render uses `main`. Phase 1 started from `0779605`. Never point the local fixture loader at hosted Supabase.
+
+### Hosted migration record
+
+The hosted catalog already had the post-039 tables and keys. Historical migration records end at 033. The deployed recovery migration is `20270101060732_legispulse_pre_phase1_recovery`, followed by `20270101062056_legispulse_phase1_040_through_045`. The latter applies 040 through 045 in one transaction with reconciliation assertions and rolled-back synthetic checks. Treat these versions as applied. Never push the numbered repository migrations blindly to this project.
+
+The restricted `legispulse_pre_phase1` schema contains copies of the 31 application tables, original definitions, access rules, account references and file metadata. This same-project recovery copy excludes Auth credentials, secrets and file bytes. Keep it inaccessible to API roles. Review retention before onboarding real users. The three original uploads were backed up separately. For recovery, compare keys in an isolated database and reapply missing records under current access rules. Preserve newer writes, revocations and the private chat bucket.
+
+Post-migration verification matched all recorded data except the two attempt timestamps maintained by the running X scheduler. The hosted check used two temporary identities to verify owner access, mismatched office headers, outsider rejection and read restrictions. It rolled back all test records. Cached legacy public file responses may persist independently of Storage policy.
+
+### Service configuration
+
+Keep the Node web service and Supabase project paired. Use the public URL and publishable key for browser authentication. Keep service and provider secrets on the server. Rotate legacy browser credentials as described in the README. Set the worker and transcription function to use the same `TRANSCRIBE_SHARED_SECRET`. The legacy hosted LC function and the Node job both require an explicit Georgia and LegiScan session mapping. Use only one scheduler for each job. The Edge LC function is a legacy deployment outside the original source tree. The Node implementation is maintained in `server/lcRecheck.js`.
 
 ## What to try
 
@@ -80,7 +92,7 @@ The example environment disables outbound work. PULSE_OFFLINE blocks Node jobs, 
 3. **Apply in order only to a reconciled staging database.** 040 provisions directories and identity aliases. 041 scopes collaboration. 042 secures files and recordings. 043 separates personal observations from shared writers. 044 reconciles references and adds the trusted importer and audit triggers. 045 enforces session and management controls. Each file is transactional. Stop on any error, keep traffic closed and restore the snapshot if an earlier file committed.
 4. **Reconcile.** Compare before/after counts and sorted fingerprints of the ownership and key fields defined in staging/rls.test.mjs. Check one organization mapping per existing team, distinct canonical item tuples, no conflicting aliases, stable links and unchanged owner keys. Review pulse.quarantine by kind in a restricted administrator session. Missing data cannot be inferred by selecting the newest Georgia session. Resolve records only from verified provider IDs and owner review. Preserve unmatched records and the audit trail.
 5. **Recover.** The automated test restores the compressed PostgreSQL data directory, checks the original schema and fingerprints and repeats the migration. For a future hosted rehearsal, stop writes, preserve any post-snapshot changes separately, restore to an isolated target, pair it with the original application, reconcile fingerprints and replay subsequent revocations, holds and deletions. Keep the bucket private and external sends off. Verify object bytes and legacy public URL denial before any traffic. Restoring insecure permissions is never a release plan.
-6. **Release gate.** Require a distinct owner decision before any production change. Validate real Auth, PostgREST, Storage, CORS, Realtime, Edge and Node behavior in hosted staging, including active-tab revocation, signed URL caching, the existing third-party Georgia connector, provider credentials, background writer ownership and outbound controls. No production approval has been given.
+6. **Release checks.** Verify Auth, PostgREST, Storage, CORS, Realtime, Edge and Node behavior in the designated project, including active-tab revocation, cache expiry, the Georgia connector, provider credentials, background writer ownership and outbound controls. Use synthetic accounts and avoid external sends during testing.
 
 ## Dependencies and known limitations
 

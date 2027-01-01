@@ -1,7 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Readable} from 'node:stream';
-import {buildProviderHandler} from './providers.js';
+import {buildProviderHandler,providerSettings} from './providers.js';
+import viteConfig from '../vite.config.js';
 import {refreshArchive} from './archive.js';
 
 const env={LEGISCAN_API_KEY:'server-only',OPENSTATES_API_KEY:'server-only',
@@ -18,6 +19,19 @@ async function call(kind,data,opts={}) {
  assert.equal(response.headers['Cache-Control'],'no-store');
  return response;
 }
+test('Render transitions provider configuration without exposing any provider key to Vite',async()=>{
+ const legacy={RENDER:'true',VITE_LEGISCAN_API_KEY:'fixture',VITE_OPENSTATES_API_KEY:'fixture',VITE_OPENAI_API_KEY:'fixture'};
+ const server=providerSettings(legacy);
+ for(const name of ['LEGISCAN_API_KEY','OPENSTATES_API_KEY','OPENAI_API_KEY']) {
+   assert.equal(server[name],'fixture');
+   assert.ok(!viteConfig.envPrefix.some(prefix=>('VITE_'+name).startsWith(prefix)));
+   assert.equal(providerSettings({...legacy,[name]:'rotated'})[name],'rotated');
+   assert.equal(providerSettings({...legacy,[name]:''})[name],'');
+   assert.equal(providerSettings({...legacy,RENDER:'false'})[name],undefined);
+ }
+ assert.equal((await call('analysis',{prompt:'test'},{env:server})).status,503);
+ assert.equal((await call('legiscan',{operation:'getSessionList'},{env:server})).status,200);
+});
 test('Provider endpoints require authenticated, approved scope and server configuration',async()=>{
  assert.equal((await call('analysis',{prompt:'test'},{auth:''})).status,401);
  assert.equal((await call('analysis',{prompt:'test'},{ctx:{}})).status,403);
