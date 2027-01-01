@@ -15,10 +15,10 @@ const entry={index:1,label:"Report",quote:"A synthetic report is due July 1.",an
 const filters={query:"",scope:"official",bill:"HB10",version:"LC 52 2837S/RCS",meeting:""};
 const body={selected,filters,allowPublicAI:true,intent:"research",question:"What is the date?"};
 const env={PULSE_AI_ENABLED:"true",OPENAI_API_KEY:"dummy-test",OPENAI_MODEL:"fixture",PULSE_AI_INPUT_USD_PER_MILLION:"1",PULSE_AI_OUTPUT_USD_PER_MILLION:"2"};
-const gateway=(sources=[source],selection=selected)=>async()=>({principal:"synthetic",selected:selection,client:{
+const gateway=(sources=[source],selection=selected,expectedFilters=filters)=>async()=>({principal:"synthetic",selected:selection,client:{
   rpc:async (name,args)=>{
     assert.equal(name,"pulse_research");
-    assert.deepEqual(args,queryArgs(filters));
+    assert.deepEqual(args,queryArgs(expectedFilters));
     return {data:{selected:selection,sources}};
   }
 }});
@@ -54,25 +54,122 @@ test("Model never receives client evidence, an unauthorized document or a stale 
   assert.equal(calls,0);
 });
 
-test("Default Legivo chat uses a single bounded JSON completion and records the model",async()=>{
+const multiline={...source,excerpt:"The department shall submit its annual transit report to the 2\ncommittee no later than July 1 of each year. 3"};
+test("Default Legivo chat requests a strict passage ID and restores the unmodified multiline PDF quote",async()=>{
+  let request,input,calls=0;
   const send=async(url,options)=>{
+    calls++;
     assert.equal(url,"https://api.openai.com/v1/chat/completions");
-    const request=JSON.parse(options.body);
-    assert.equal(request.model,"gpt-6-luna");
-    assert.equal(request.max_completion_tokens,1800);
-    assert.equal(request.reasoning_effort,"none");
-    assert.equal(request.max_tokens,undefined);
-    assert.equal(request.temperature,undefined);
-    assert.deepEqual(request.response_format,{type:"json_object"});
-    return response({choices:[{finish_reason:"stop",message:{content:JSON.stringify({entries:[entry]})}}],
+    request=JSON.parse(options.body);
+    input=JSON.parse(request.messages[1].content);
+    const entries=[{passage:input.sources[0].passages[0].id,label:entry.label,analysis:entry.analysis}];
+    return response({choices:[{finish_reason:"stop",message:{tool_calls:[],content:JSON.stringify({entries})}}],
       usage:{total_tokens:15,prompt_tokens:10,completion_tokens:5}});
   };
-  const handler=buildLegivoHandler({env:{...env,OPENAI_MODEL:undefined},authenticate:gateway(),send});
+  const handler=buildLegivoHandler({env:{...env,OPENAI_MODEL:undefined},authenticate:gateway([multiline]),send});
   const {status,result}=await execute(handler);
+  assert.equal(calls,1);
+  assert.equal(request.model,"gpt-6-luna");
+  assert.equal(request.max_completion_tokens,1800);
+  assert.equal(request.reasoning_effort,"none");
+  assert.equal(request.max_tokens,undefined);
+  assert.equal(request.temperature,undefined);
+  assert.equal(request.tools,undefined);
+  assert.equal(request.response_format.type,"json_schema");
+  assert.equal(request.response_format.json_schema.strict,true);
+  const schema=request.response_format.json_schema.schema;
+  assert.equal(schema.additionalProperties,false);
+  const item=schema.properties.entries.items;
+  assert.equal(item.additionalProperties,false);
+  assert.deepEqual([...item.required].sort(),["analysis","label","passage"]);
+  assert.equal(item.properties.passage.type,"integer");
+  assert.equal(input.question,body.question);
+  assert.equal(input.profile,selected.profile);
+  const [sent]=input.sources;
+  assert.deepEqual(item.properties.passage.enum,sent.passages.map(p=>p.id));
+  for(const key of ["title","version","bill","issued"])assert.equal(sent[key],multiline[key]);
+  for(const key of ["excerpt","url","ref","visibility"])assert.equal(sent[key],undefined);
+  assert.equal(sent.passages[0].text,multiline.excerpt);
   assert.equal(status,200);
   assert.equal(result.model,"gpt-6-luna");
   assert.equal(result.tokens,15);
-  assert.deepEqual(result.entries,[entry]);
+  assert.deepEqual(result.entries,[{...entry,quote:multiline.excerpt}]);
+  assert.deepEqual(result.sources,[multiline]);
+});
+
+test("Global passage IDs resolve to the correct source and preserve original excerpts for access checks",async()=>{
+  const records=[{...source,excerpt:"The transportation committee shall consider the proposed changes in an open meeting. ".repeat(13).trim()},
+    {...multiline,ref:"version:introduced",version:"LC 52 2837",issued:"2024-12-20"}];
+  const original=structuredClone(records);
+  const lookup={...filters,version:""};
+  let sent;
+  const send=async(_url,options)=>{
+    sent=JSON.parse(JSON.parse(options.body).messages[1].content).sources;
+    const entries=[{passage:sent[1].passages[0].id,label:entry.label,analysis:entry.analysis}];
+    return response({choices:[{finish_reason:"stop",message:{content:JSON.stringify({entries})}}]});
+  };
+  const handler=buildLegivoHandler({env:{...env,OPENAI_MODEL:"gpt-6-luna"},authenticate:gateway(records,selected,lookup),send});
+  const {status,result}=await execute(handler,{...body,filters:lookup});
+  assert.equal(status,200);
+  assert.equal(sent.length,2);
+  assert.ok(sent[0].passages.length>1);
+  const ids=new Set();
+  for(const [i,row] of sent.entries()){
+    assert.equal(row.excerpt,undefined);
+    for(const {id,text} of row.passages){
+      assert.ok(Number.isInteger(id)&&id>0&&!ids.has(id));
+      ids.add(id);
+      assert.ok(text.length>=12&&text.length<=420&&original[i].excerpt.includes(text));
+    }
+  }
+  assert.deepEqual(result.entries,[{...entry,index:2,quote:multiline.excerpt}]);
+  assert.deepEqual(result.sources,original);
+  assert.deepEqual(records,original);
+});
+
+test("Excluded passages never enter a Luna prompt or renumber the remaining source",async()=>{
+  const lookup={...filters,version:""};
+  const payload={...body,filters:lookup};
+  let calls=0,prompt;
+  const send=async(_url,options)=>{
+    calls++;
+    prompt=JSON.parse(options.body).messages[1].content;
+    const second=JSON.parse(prompt).sources[1];
+    const entries=[{passage:second.passages[0].id,label:entry.label,analysis:entry.analysis}];
+    return response({choices:[{finish_reason:"stop",message:{content:JSON.stringify({entries})}}]});
+  };
+  const make=records=>buildLegivoHandler({env:{...env,OPENAI_MODEL:undefined},authenticate:gateway(records,selected,lookup),send});
+  assert.equal((await execute(make([source]),payload)).status,422);
+  assert.equal(calls,0);
+  const {status,result}=await execute(make([source,{...multiline,ref:"version:clean"}]),payload);
+  assert.equal(status,200);
+  assert.equal(calls,1);
+  assert.doesNotMatch(prompt,/trigger tool_calls/);
+  assert.deepEqual(result.entries,[{...entry,index:2,quote:multiline.excerpt}]);
+});
+
+test("Structured passage references reject unknown IDs, added fields, fabricated numbers and proposed actions",async()=>{
+  for(const [name,patch,extra] of [
+    ["unknown ID",{passage:90001}],["zero ID",{passage:0}],["fractional ID",{passage:1.2}],
+    ["string ID",{passage:"1"}],["supplied quote",{quote:multiline.excerpt}],
+    ["supplied source index",{index:1}],["unsupported number",{analysis:"The deadline is July 29."}],
+    ["tool invocation",{}, {tool_calls:[{type:"function",function:{name:"send"}}]}],
+    ["function invocation",{}, {function_call:{name:"send"}}]
+  ]){
+    let called=false;
+    const send=async(_url,options)=>{
+      const input=JSON.parse(JSON.parse(options.body).messages[1].content);
+      const entries=[{passage:input.sources[0].passages[0].id,label:entry.label,analysis:entry.analysis,...patch}];
+      called=true;
+      return response({choices:[{finish_reason:"stop",message:{...extra,content:JSON.stringify({entries})}}]});
+    };
+    const handler=buildLegivoHandler({env:{...env,OPENAI_MODEL:"gpt-6-luna"},authenticate:gateway([multiline]),send});
+    const {status,result}=await execute(handler);
+    assert.ok(called,name);
+    assert.equal(status,422,name);
+    assert.equal(result.entries,undefined,name);
+    assert.equal(result.sources,undefined,name);
+  }
 });
 
 test("Bounded adapter retrieves one exact version, checks quotes and allows no actions",async()=>{
@@ -82,10 +179,13 @@ test("Bounded adapter retrieves one exact version, checks quotes and allows no a
     assert.equal(url,"https://api.openai.com/v1/chat/completions");
     const request=JSON.parse(options.body);
     assert.equal(request.tools,undefined);
+    assert.deepEqual(request.response_format,{type:"json_object"});
     assert.equal(options.redirect,"error");
     assert.equal(request.messages.length,2);
     const input=JSON.parse(request.messages[1].content);
     assert.equal(input.profile,"analyst");
+    assert.equal(input.sources[0].excerpt,source.excerpt);
+    assert.equal(input.sources[0].passages,undefined);
     assert.equal(input.sources[0].version,filters.version);
     assert.equal(input.sources[0].url,undefined);
     assert.equal(input.sources[0].ref,undefined);

@@ -55,10 +55,12 @@ export function providerSettings(env) {
   };
 }
 
+export const isLuna = model => /^gpt-6-luna(?:-|$)/.test(model);
+
 // Preserve the request format of explicitly configured, older compatible servers.
 export function chatSettings(env, limit, temperature) {
   const model=env.OPENAI_MODEL || "gpt-6-luna";
-  if(/^gpt-6-luna(?:-|$)/.test(model)){
+  if(isLuna(model)){
     return {model,reasoning_effort:"none",max_completion_tokens:limit};
   }
   return {model,temperature,max_tokens:limit};

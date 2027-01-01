@@ -1,7 +1,7 @@
 import diff from "fast-diff";
 
 // Shared, deterministic evidence contract. Safe to import in Node and the browser.
-export const PROMPT_VERSION = "ga-evidence-1";
+export const PROMPT_VERSION = "ga-evidence-2";
 export const intents = Object.freeze({
   research: "Research and summary", brief: "Committee briefing", draft: "Policy memo",
   meeting: "Meeting notes", fiscal: "Fiscal impact", compare: "Version review",
