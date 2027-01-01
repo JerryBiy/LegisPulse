@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
+import { useNavigate } from "react-router-dom";
+import { useWorkflows } from "@/lib/workflows";
 import { api } from "@/api/apiClient";
 import {
   getSessionDisplayName,
@@ -14,7 +16,7 @@ import {
   Mail,
   Plus,
   Users,
-  Send,
+  FilePenLine,
   Trash2,
   Edit,
   CheckCircle,
@@ -34,8 +36,9 @@ export default function EmailLists() {
   const [isLoading, setIsLoading] = useState(true);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [editingList, setEditingList] = useState(null);
-  const [isSending, setIsSending] = useState(false);
-  const [sentCount, setSentCount] = useState(0);
+  const { act, pending } = useWorkflows();
+  const navigate = useNavigate();
+  const [draftError, setDraftError] = useState("");
   const loadRequestRef = useRef(0);
   const scopeKey = `${state}:${selectedSessionId ?? "none"}`;
   const activeScopeRef = useRef(scopeKey);
@@ -51,7 +54,7 @@ export default function EmailLists() {
     // Session-specific bill data must disappear before the replacement request
     // completes so the new session is never rendered with the old bill list.
     setTrackedBills([]);
-    setSentCount(0);
+    setDraftError("");
 
     if (!isReady || !selectedSessionId) {
       setIsLoading(true);
@@ -85,7 +88,7 @@ export default function EmailLists() {
       ) {
         return;
       }
-      console.error("Error loading data:", error);
+      setDraftError("Unable to load groups or tracked bills. Refresh this page to try again.");
       setTrackedBills([]);
     } finally {
       if (
@@ -104,50 +107,43 @@ export default function EmailLists() {
     };
   }, [loadData]);
 
-  const sendBillUpdate = async (listId) => {
-    const emailList = emailLists.find((list) => list.id === listId);
-    if (!emailList || trackedBills.length === 0) return;
-
-    setIsSending(true);
-    try {
-      const billSummary = trackedBills
-        .map(
-          (bill) =>
-            `�?${bill.bill_number}: ${bill.title}\n  Status: ${bill.status.replace(/_/g, " ")}\n  Sponsor: ${bill.sponsor}\n`,
-        )
-        .join("\n");
-
-      const emailContent = `Dear Client,
-
-Here's your latest update on tracked Georgia legislative bills for ${sessionLabel}:
-
-${billSummary}
-
-This is an automated update from your legislative tracking system. Please contact us if you have any questions about these bills or need additional information.
-
-Best regards,
-Your Legislative Team`;
-
-      let successCount = 0;
-      for (const email of emailList.email_addresses) {
-        try {
-          await api.integrations.Core.SendEmail({
-            to: email,
-            subject: `Legislative Update: ${sessionLabel} - ${trackedBills.length} Tracked Bills`,
-            body: emailContent,
-          });
-          successCount++;
-        } catch (error) {
-          console.error(`Failed to send to ${email}:`, error);
-        }
-      }
-
-      setSentCount(successCount);
-    } catch (error) {
-      console.error("Error sending emails:", error);
-    }
-    setIsSending(false);
+  const forList = list => {
+    const ids = list.extra?.bill_filters?.[scopeKey];
+    return Array.isArray(ids) && ids.length
+      ? trackedBills.filter(b => ids.includes(b.bill_number))
+      : trackedBills;
   };
+
+  async function draftBillUpdate(list) {
+    const bills = forList(list);
+    if (!list.is_active || !bills.length || pending) return;
+    setDraftError("");
+    const body = [
+      "Legislative update · " + sessionLabel,
+      ...bills.map(b => [
+        b.bill_number + " · " + (b.title || "Title unavailable"),
+        "Status · " + String(b.status ?? "Unknown").replace(/_/g, " "),
+        "Sponsor · " + (b.sponsor || "Unavailable"),
+      ].join("\n")),
+      "Please check the legislative records for the latest information.",
+    ].join("\n\n");
+    if (body.length > 40000) {
+      setDraftError("This update exceeds 40,000 characters. Edit this list and select fewer tracked bills.");
+      return;
+    }
+    const originScope = scopeKey;
+    try {
+      const result = await act("email", {
+        list_id:list.id,
+        title:"Legislative update · " + sessionLabel + " · " + bills.length + " tracked",
+        body,
+        recipients:list.email_addresses,
+      });
+      if (originScope === activeScopeRef.current) navigate("/Workspace?review=" + result.id);
+    } catch (error) {
+      if (originScope === activeScopeRef.current) setDraftError(error.message);
+    }
+  }
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -161,7 +157,7 @@ Your Legislative Team`;
             <div>
               <h1 className="text-3xl font-bold text-slate-900">Email Lists</h1>
               <p className="text-slate-600 mt-1">
-                Manage client groups and send bill updates for {sessionLabel}
+                Manage groups and prepare bill updates for {sessionLabel}. All drafts require review. Delivery is disabled.
               </p>
             </div>
           </div>
@@ -173,6 +169,8 @@ Your Legislative Team`;
             Create List
           </Button>
         </div>
+
+        {draftError && <p role="alert" className="rounded-lg bg-amber-50 p-3 text-amber-900">{draftError}</p>}
 
         {/* Stats */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -250,6 +248,7 @@ Your Legislative Team`;
                       <Button
                         variant="ghost"
                         size="icon"
+                        aria-label={"Edit " + list.name}
                         onClick={() => setEditingList(list)}
                       >
                         <Edit className="w-4 h-4" />
@@ -257,9 +256,15 @@ Your Legislative Team`;
                       <Button
                         variant="ghost"
                         size="icon"
+                        aria-label={"Delete " + list.name}
                         onClick={async () => {
-                          await api.entities.EmailList.delete(list.id);
-                          loadData();
+                          if (!window.confirm("Delete this list? Its existing review copies will no longer be available.")) return;
+                          try {
+                            await api.entities.EmailList.delete(list.id);
+                            loadData();
+                          } catch {
+                            setDraftError("Unable to delete the list. Please try again.");
+                          }
                         }}
                       >
                         <Trash2 className="w-4 h-4 text-red-500" />
@@ -286,31 +291,17 @@ Your Legislative Team`;
                     </Badge>
                   </div>
 
+                  <p className="text-sm text-slate-600">
+                    {list.extra?.bill_filters?.[scopeKey]?.length ? "Selected for this session · " + list.extra.bill_filters[scopeKey].join(", ") : "All personally tracked bills in this session"}
+                  </p>
                   <Button
-                    onClick={() => sendBillUpdate(list.id)}
-                    disabled={isSending || trackedBills.length === 0}
-                    className="w-full bg-emerald-600 hover:bg-emerald-700"
+                    onClick={() => draftBillUpdate(list)}
+                    disabled={pending || !list.is_active || !list.email_addresses.length || !forList(list).length}
+                    className="w-full bg-teal-700 hover:bg-teal-800"
                   >
-                    {isSending ? (
-                      <>
-                        <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2" />
-                        Sending...
-                      </>
-                    ) : (
-                      <>
-                        <Send className="w-4 h-4 mr-2" />
-                        Send Bill Update ({trackedBills.length} bills)
-                      </>
-                    )}
+                    <FilePenLine className="w-4 h-4 mr-2" />
+                    Draft Bill Update ({forList(list).length} bills)
                   </Button>
-
-                  {sentCount > 0 && (
-                    <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg">
-                      <p className="text-sm text-emerald-800">
-                        �?Successfully sent to {sentCount} recipients
-                      </p>
-                    </div>
-                  )}
                 </CardContent>
               </Card>
             ))
@@ -321,7 +312,7 @@ Your Legislative Team`;
                 No email lists yet
               </h3>
               <p className="text-slate-600 mb-4">
-                Create your first email list to start sending bill updates.
+                Create your first email list to prepare bill updates for review.
               </p>
               <Button
                 onClick={() => setShowCreateModal(true)}
@@ -343,13 +334,17 @@ Your Legislative Team`;
           setEditingList(null);
         }}
         editingList={editingList}
+        bills={trackedBills}
+        scopeKey={scopeKey}
         onSave={loadData}
       />
     </div>
   );
 }
 
-function EmailListModal({ isOpen, onClose, editingList, onSave }) {
+function EmailListModal({ isOpen, onClose, editingList, onSave, bills, scopeKey }) {
+  const [error, setError] = useState("");
+  const [filter, setFilter] = useState([]);
   const [formData, setFormData] = useState({
     name: "",
     description: "",
@@ -360,6 +355,9 @@ function EmailListModal({ isOpen, onClose, editingList, onSave }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
+    setError("");
+    setEmailInput("");
+    setFilter(editingList?.extra?.bill_filters?.[scopeKey] || []);
     if (editingList) {
       setFormData(editingList);
     } else {
@@ -370,13 +368,16 @@ function EmailListModal({ isOpen, onClose, editingList, onSave }) {
         is_active: true,
       });
     }
-  }, [editingList]);
+  }, [editingList, isOpen, scopeKey]);
 
   const handleAddEmail = () => {
-    if (
-      emailInput.trim() &&
-      !formData.email_addresses.includes(emailInput.trim())
-    ) {
+    const next = emailInput.trim();
+    if (!/^[^\s,;@]+@[^\s,;@]+\.[^\s,;@]+$/.test(next) || next.length > 254) {
+      setError("Enter a valid email address.");
+    } else if (formData.email_addresses.some(address => next.toLowerCase() === address.toLowerCase())) {
+      setError("This address is already included.");
+    } else {
+      setError("");
       setFormData((prev) => ({
         ...prev,
         email_addresses: [...prev.email_addresses, emailInput.trim()],
@@ -394,25 +395,31 @@ function EmailListModal({ isOpen, onClose, editingList, onSave }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (emailInput.trim()) {
+      setError("Use the plus button to add this address or clear the field.");
+      return;
+    }
+    const extra = editingList?.extra ?? {};
+    const payload = { ...formData, extra:{ ...extra, bill_filters:{ ...extra.bill_filters, [scopeKey]:filter } } };
     setIsSubmitting(true);
 
     try {
       if (editingList) {
-        await api.entities.EmailList.update(editingList.id, formData);
+        await api.entities.EmailList.update(editingList.id, payload);
       } else {
-        await api.entities.EmailList.create(formData);
+        await api.entities.EmailList.create(payload);
       }
       onSave();
       onClose();
     } catch (error) {
-      console.error("Error saving email list:", error);
+      setError("Could not save this list. Review the addresses and try again.");
     }
     setIsSubmitting(false);
   };
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="max-w-md">
+      <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>
             {editingList ? "Edit Email List" : "Create Email List"}
@@ -451,14 +458,14 @@ function EmailListModal({ isOpen, onClose, editingList, onSave }) {
             <Label>Email Addresses</Label>
             <div className="flex gap-2 mb-2">
               <Input
-                placeholder="Enter email address"
+                aria-label="Email address" placeholder="Enter email address"
                 value={emailInput}
                 onChange={(e) => setEmailInput(e.target.value)}
                 onKeyDown={(e) =>
                   e.key === "Enter" && (e.preventDefault(), handleAddEmail())
                 }
               />
-              <Button type="button" onClick={handleAddEmail} variant="outline">
+              <Button type="button" aria-label="Add email address" onClick={handleAddEmail} variant="outline">
                 <Plus className="w-4 h-4" />
               </Button>
             </div>
@@ -474,6 +481,7 @@ function EmailListModal({ isOpen, onClose, editingList, onSave }) {
                       type="button"
                       variant="ghost"
                       size="icon"
+                      aria-label={"Remove " + email}
                       onClick={() => handleRemoveEmail(email)}
                       className="h-6 w-6"
                     >
@@ -485,6 +493,23 @@ function EmailListModal({ isOpen, onClose, editingList, onSave }) {
             )}
           </div>
 
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={formData.is_active} onChange={e => setFormData({ ...formData, is_active:e.target.checked })} />
+            Active list
+          </label>
+          <fieldset>
+            <legend className="text-sm font-medium">Tracked bills for this session</legend>
+            <p className="my-1 text-xs text-slate-600">Leave all boxes clear to include all personally tracked bills. Other sessions keep their own selection.</p>
+            <div className="max-h-36 space-y-1 overflow-y-auto">
+              {bills.map(b => <label key={b.bill_number} className="flex items-start gap-2 text-sm">
+                <input className="mt-1" type="checkbox" checked={filter.includes(b.bill_number)} onChange={e => setFilter(e.target.checked
+                  ? [...filter, b.bill_number] : filter.filter(n => n !== b.bill_number))} />
+                {b.bill_number} · {b.title}
+              </label>)}
+            </div>
+            {!!filter.length && <button type="button" className="text-sm text-teal-700 underline" onClick={() => setFilter([])}>Clear filter ({filter.length})</button>}
+          </fieldset>
+          {error && <p className="text-sm text-red-800" role="alert">{error}</p>}
           <div className="flex justify-end gap-3 pt-4">
             <Button type="button" variant="outline" onClick={onClose}>
               Cancel

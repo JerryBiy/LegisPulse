@@ -1,0 +1,203 @@
+import { useState } from "react"
+import { Link, useSearchParams } from "react-router-dom"
+import { ClipboardList, ListChecks } from "lucide-react"
+import { safeSource } from "@/lib/legivoEvidence"
+import VersionReview from "@/components/bills/VersionReview"
+import { date, field, labels, link, panel, primary, secondary, WorkflowPage } from "@/components/workflows/Common"
+
+function Tasks({ data, save, selectedTask, draft }) {
+  const [all, setAll] = useState(false)
+  const [title, setTitle] = useState("")
+  const [time, setTime] = useState("")
+  const [shared, setShared] = useState(false)
+  const tasks = data.tasks.filter(t => all || t.state === "open" || t.id === selectedTask)
+  async function add(event) {
+    event.preventDefault()
+    if (await save("task", { title:title.trim(), shared, due_at:time ? new Date(time).toISOString() : null }, "Task added.")) {
+      setTime("")
+      setTitle("")
+      setShared(false)
+    }
+  }
+  return <section className={panel + " min-w-0 space-y-4"}>
+    <div className="flex items-center gap-2">
+      <ListChecks size={18} className="text-teal-700" aria-hidden />
+      <h2 className="mr-auto text-base font-semibold text-slate-900">Tasks</h2>
+      <button className={link} onClick={() => setAll(!all)}>{all ? "Show open" : "Show all"}</button>
+    </div>
+    <form className="space-y-3" onSubmit={add}>
+      <label className="block">New task
+        <input className={field} value={title} required maxLength={180} placeholder="Prepare a hearing checklist" onChange={e => setTitle(e.target.value)} />
+      </label>
+      {draft && <button type="button" className={link} onClick={() => setTitle(("Follow up · " + draft.title).slice(0,180))}>Use selected draft title</button>}
+      <label className="block">Due date and time <span className="text-xs">(local, optional)</span>
+        <input className={field + " min-w-0"} type="datetime-local" value={time} onChange={e => setTime(e.target.value)} />
+      </label>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        {data.collaborate ? <label className="flex items-center gap-2">
+          <input type="checkbox" checked={shared} onChange={e => setShared(e.target.checked)} /> Share task with office
+        </label> : <span className="text-xs text-slate-600">Visible only to you</span>}
+        <button disabled={!title.trim()} className={primary}>Add task</button>
+      </div>
+    </form>
+    {selectedTask && !tasks.some(t => t.id === selectedTask) && <p role="status">That task is unavailable in this workspace.</p>}
+    {tasks.length ? <ul className="divide-y divide-slate-100">
+      {tasks.map(task => <li key={task.id} className={"space-y-2 py-3 " + (task.id === selectedTask ? "rounded-md bg-teal-50 px-2" : "")}>
+        <p className="break-words font-medium text-slate-900">{task.title}</p>
+        <p className="text-xs text-slate-600">
+          {task.shared ? "Shared" : "Private"} · {task.state}
+          {task.due_at && <span className={task.state === "open" && Date.parse(task.due_at) < Date.now() ? "font-medium text-red-800" : ""}> · Due {date(task.due_at)}</span>}
+        </p>
+        {((task.mine && (!task.shared || data.collaborate)) || (task.shared && data.admin)) &&
+          <div className="flex flex-wrap gap-3">
+            {(task.state === "open" ? ["done","cancelled"] : ["open"]).map(status =>
+              <button key={status} className={link} onClick={() => save("task_state", { id:task.id, status }, "Task updated.")}>
+                {{done:"Mark done", cancelled:"Cancel task", open:"Reopen"}[status]}
+              </button>)}
+          </div>}
+      </li>)}
+    </ul> : <p className="text-slate-600">No {all ? "" : "open "}tasks in this workspace.</p>}
+  </section>
+}
+
+function Evidence({ draft, selected }) {
+  const e = draft.evidence
+  const href = safeSource(e.url)
+  const meeting = new URLSearchParams({ meetingId:e.meeting, state:selected.state, sessionId:String(selected.session_id) })
+  const query = new URLSearchParams({ from:"Automations", intent:"brief", sessionId:String(selected.session_id), state:selected.state })
+  if (e.bill) query.set("bill", e.bill)
+  if (e.meeting) query.set("meeting", e.meeting)
+  return <div className="space-y-1 rounded-lg bg-slate-50 p-3 text-sm">
+    <h3 className="font-medium text-slate-900">Why this appeared</h3>
+    <p>{draft.reason}</p>
+    {e.observed && <p>Source observed {date(e.observed)}</p>}
+    {e.stale && <p className="font-semibold text-amber-900">Verify this saved agenda before relying on it.</p>}
+    {e.bill && <p>{e.bill} · Source ID {e.provider_id} · {e.previous}{e.type === "document" ? " / " : " → "}{e.current}</p>}
+    {e.meeting && <p className="break-words">Meeting {e.meeting}{e.when && " · " + date(e.when)}</p>}
+    {e.transcript && <p className="break-words">Transcript {e.transcript}</p>}
+    <div className="flex flex-wrap gap-3">
+      {href && <a href={href} target="_blank" rel="noopener noreferrer" className={link}>Open source</a>}
+      {e.bill && <Link className={link} to={"/Dashboard?bill=" + encodeURIComponent(e.bill) + "&session=" + selected.session_id}>Bill record</Link>}
+      {e.documents?.map((id, index) => <Link className={link} key={id} to={"/Knowledge?bill=" + encodeURIComponent(e.bill) + "&version=" + id}>Source {index + 1}</Link>)}
+      {e.meeting && <Link className={link} to={"/MeetingWorkspace?" + meeting}>Meeting details</Link>}
+      {e.transcript && <Link className={link} to="/MeetingIntelligence">Transcripts</Link>}
+      {(e.bill || e.meeting) && <Link className={link} to={"/Legivo?" + query}>Research in Legivo</Link>}
+      {e.task && <Link className={link} to={"/Workspace?task=" + e.task}>Open task</Link>}
+    </div>
+  </div>
+}
+
+function Review({ draft, selected, save }) {
+  const [text, setText] = useState(draft.body)
+  const [verified, setVerified] = useState(false)
+  const changed = text !== draft.body
+  const open = draft.status === "pending"
+  const email = draft.kind === "email"
+  const version = { id:draft.id, version:draft.version }
+  const decide = status => save("decide", {
+    ...version, status, title:draft.title, body:draft.body, recipients:draft.recipients || []
+  }, status === "approved" ? (email ? "Approval recorded. Delivery is disabled." : "Draft approved.") : "Review closed.")
+  return <article className={panel + " min-w-0 space-y-4 break-words"}>
+    <div>
+      <p className="text-xs font-medium text-teal-800">{labels[draft.kind]} · {draft.status} · v{draft.version}</p>
+      <h2 className="mt-1 text-lg font-semibold text-slate-900">{draft.title}</h2>
+      <p className="mt-1 text-xs text-slate-600">Private · Created {date(draft.created_at)}</p>
+    </div>
+    <Evidence draft={draft} selected={selected} />
+    {draft.kind === "bill" && <details>
+      <summary className="cursor-pointer font-medium text-teal-700">Compare the latest available texts</summary>
+      <VersionReview bills={[{ bill_number:draft.evidence.bill }]} />
+    </details>}
+    {email && <div>
+      <h3 className="font-medium text-slate-900">{draft.evidence.group} · {draft.recipients.length} recipients</h3>
+      <ul className="mt-2 max-h-44 overflow-y-auto rounded-lg border border-slate-200 p-3">
+        {draft.recipients.map(address => <li key={address}>{address}</li>)}
+      </ul>
+    </div>}
+    {open ? <>
+      <label className="block font-medium text-slate-900">Draft for review
+        <textarea rows={10} className={field + " font-normal leading-6"} value={text} maxLength={40000} onChange={e => {
+          setText(e.target.value)
+          setVerified(false)
+        }} />
+      </label>
+      {changed ? <div className="flex flex-wrap gap-2">
+        <button className={primary} disabled={!text.trim()} onClick={() => save("edit_review", { ...version, body:text }, "Changes saved for a new review.")}>Save changes</button>
+        <button className={secondary} onClick={() => setText(draft.body)}>Discard changes</button>
+      </div> : <>
+        {email && <label className="flex items-start gap-2 rounded-md bg-amber-50 p-3 text-amber-950">
+          <input type="checkbox" className="mt-1" checked={verified} onChange={e => setVerified(e.target.checked)} />
+          I verified every recipient, the subject and this exact draft. Approval keeps an unsent copy.
+        </label>}
+        <div className="flex flex-wrap gap-2">
+          <button className={primary} disabled={email && !verified} onClick={() => decide("approved")}>
+            {email ? "Approve unsent copy" : "Approve draft"}
+          </button>
+          <button className={secondary} onClick={() => decide("declined")}>Decline</button>
+          <button className={secondary} onClick={() => decide("dismissed")}>Dismiss</button>
+        </div>
+      </>}
+    </> : <>
+      <p className="whitespace-pre-wrap break-words leading-6">{draft.body}</p>
+      <p className="font-medium text-teal-800">{draft.approval ? "Approved outbox copy · Unsent" : draft.status} · {date(draft.decided_at)}</p>
+    </>}
+  </article>
+}
+
+function Queue({ data, save, selected }) {
+  const [params, setParams] = useSearchParams()
+  const [filter, setFilter] = useState("pending")
+  const [search, setSearch] = useState("")
+  const reviews = data.reviews.filter(r => (filter === "all" || r.status === filter || (filter === "outbox" && r.approval))
+    && (r.title + " " + labels[r.kind]).toLowerCase().includes(search.toLowerCase().trim()))
+  const active = params.get("review")
+  const draft = active ? data.reviews.find(r => r.id === active) : null
+  return <>
+    <nav className="flex flex-wrap gap-4" aria-label="Workspace tools">
+      <Link className={link} to="/Team">Team collaboration</Link>
+      <Link className={link} to="/EmailLists">Draft a bill update</Link>
+      <Link className={link} to="/Knowledge">Knowledge</Link>
+    </nav>
+    <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(280px,1fr)]">
+      <div className="min-w-0 space-y-4">
+        {active && <button className={link} onClick={() => setParams({})}>← Back to review queue</button>}
+        {active ? (draft ? <Review key={draft.id + draft.version + draft.status} draft={draft} save={save} selected={selected} /> :
+          <p className={panel} role="status">This draft is unavailable. Its source, recipient list or access may have changed.</p>) :
+          <section className={panel}>
+            <div className="flex items-center gap-2">
+              <ClipboardList size={18} className="text-teal-700" aria-hidden />
+              <h2 className="text-base font-semibold text-slate-900">Review queue · {reviews.length}</h2>
+            </div>
+            <div className="my-3 flex flex-wrap gap-2">
+              <input className={field + " min-w-36 flex-1"} aria-label="Search draft titles" placeholder="Search draft titles" value={search} onChange={e => setSearch(e.target.value)} />
+              <select className={field + " w-auto"} aria-label="Review status" value={filter} onChange={e => setFilter(e.target.value)}>
+                <option value="pending">Pending</option>
+                <option value="outbox">Unsent outbox</option>
+                <option value="approved">Approved</option>
+                <option value="declined">Declined</option>
+                <option value="dismissed">Dismissed</option>
+                <option value="all">All recent</option>
+              </select>
+            </div>
+            {reviews.length ? <ul className="divide-y divide-slate-100">
+              {reviews.map(item => <li key={item.id}>
+                <button type="button" onClick={() => setParams({ review:item.id })} className="block w-full break-words rounded-md px-1 py-3 text-left hover:bg-slate-50">
+                  <span className="block text-xs text-slate-600">{labels[item.kind]} · {item.status} · {date(item.created_at)}</span>
+                  <span className="my-1 block font-medium text-teal-800">{item.title}</span>
+                  <span className="block">{item.reason}</span>
+                </button>
+              </li>)}
+            </ul> : <p className="my-5 text-slate-600">No matching drafts. <Link to="/Automations" className={link}>Review your rules</Link></p>}
+            <p className="mt-4 text-xs text-slate-600">Up to 150 drafts from the last 90 days, with pending reviews first. Nothing is sent externally.</p>
+          </section>}
+      </div>
+      <Tasks data={data} save={save} selectedTask={params.get("task")} draft={draft} />
+    </div>
+  </>
+}
+
+export default function Workspace() {
+  return <WorkflowPage title="Tasks & review" description="Coordinate work with your office. Drafts stay private and tasks are shared only when you choose.">
+    {props => <Queue {...props} />}
+  </WorkflowPage>
+}
