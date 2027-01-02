@@ -1,7 +1,8 @@
+import { eventInstant, georgiaTime, meetingTime } from "@/lib/georgiaTime";
 import { GeorgiaAvailability } from "@/components/legislative/SessionChoices";
 import { useState, useMemo, useCallback, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { format, parseISO } from "date-fns";
+import { format } from "date-fns";
 import {
   useMutation,
   useQueries,
@@ -196,7 +197,7 @@ export default function CommitteesPage() {
   // Navigation state:  chamber → committee → bills
   const [selectedChamber, setSelectedChamber] = useState(null); // "upper" | "lower"
   const [selectedCommittee, setSelectedCommittee] = useState(null); // { id, name, chamber }
-  const [billTab, setBillTab] = useState("current"); // "current" | "all"
+  const [billTab, setBillTab] = useState("all"); // "all" | "tracked"
   const [searchQuery, setSearchQuery] = useState("");
   const [trackingFilter, setTrackingFilter] = useState("all"); // all | my | team | allTeams
   const [selectedTeamId, setSelectedTeamId] = useState(null);
@@ -482,8 +483,8 @@ export default function CommitteesPage() {
     const endYear =
       Number(selectedSession?.year_end) || Number(years?.at(-1)) || startYear;
     return {
-      start: new Date(startYear, 0, 1).toISOString(),
-      end: new Date(endYear + 1, 0, 1).toISOString(),
+      start: eventInstant(new Date(startYear, 0, 1)).toISOString(),
+      end: eventInstant(new Date(endYear, 11, 31, 23, 59, 59, 999)).toISOString(),
     };
   }, [selectedSession]);
 
@@ -523,7 +524,7 @@ export default function CommitteesPage() {
         committeeName: selectedCommittee.name,
       }))
       .sort((left, right) =>
-        String(left.start_time).localeCompare(String(right.start_time)),
+        Date.parse(left.start_time) - Date.parse(right.start_time),
       );
   }, [selectedCommittee, sessionMeetings, providerSessionMapping, windows, chamberCode]);
 
@@ -803,20 +804,12 @@ export default function CommitteesPage() {
     normalizeBillId,
   ]);
 
-  // "Currently Assigned" is the intersection of bills the user or one of
-  // their teams saved and bills the official site says are assigned now.
-  const { currentBills, allBills } = useMemo(() => {
-    const current = committeeBills.filter(
-      (bill) =>
-        bill.isCurrentlyAssigned &&
-        trackedBillSet.has(normalizeBillId(bill.identifier)),
-    );
-    return { currentBills: current, allBills: committeeBills };
-  }, [committeeBills, normalizeBillId, trackedBillSet]);
-
-  const displayedBills = useMemo(() => {
-    return billTab === "current" ? currentBills : allBills;
-  }, [allBills, billTab, currentBills]);
+  // Committee history can include enacted bills. Tracking is a separate filter.
+  const trackedBills = useMemo(
+    () => committeeBills.filter((bill) => trackedBillSet.has(normalizeBillId(bill.identifier))),
+    [committeeBills, normalizeBillId, trackedBillSet],
+  );
+  const displayedBills = billTab === "tracked" ? trackedBills : committeeBills;
 
   // Filter bills by search
   const filteredBills = useMemo(() => {
@@ -837,7 +830,7 @@ export default function CommitteesPage() {
 
   useEffect(() => {
     setSelectedCommittee(null);
-    setBillTab("current");
+    setBillTab("all");
     setSearchQuery("");
     setSelectedBill(null);
   }, [selectedSessionId]);
@@ -974,7 +967,7 @@ export default function CommitteesPage() {
                   key={c.id}
                   onClick={() => {
                     setSelectedCommittee(c);
-                    setBillTab(lookupNumber ? "all" : "current");
+                    setBillTab("all");
                     setSearchQuery(lookupNumber);
                     setTrackingFilter("all");
                   }}
@@ -1140,11 +1133,11 @@ export default function CommitteesPage() {
                     <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
                       <span className="flex items-center gap-1">
                         <CalendarDays className="h-3.5 w-3.5" />
-                        {format(parseISO(meeting.start_time), "MMM d, yyyy")}
+                        {format(georgiaTime(meeting.start_time), "MMM d, yyyy")}
                       </span>
                       <span className="flex items-center gap-1">
                         <Clock className="h-3.5 w-3.5" />
-                        {format(parseISO(meeting.start_time), "h:mm a")}
+                        {meetingTime(meeting)}
                       </span>
                       {meeting.location && <span>{meeting.location}</span>}
                     </span>
@@ -1164,60 +1157,32 @@ export default function CommitteesPage() {
           </div>
         )}
 
-        {/* Tabs: Current vs All */}
         <div className="flex items-center gap-4 mb-4 border-b border-slate-200">
-          <button
-            onClick={() => setBillTab("current")}
-            className={`pb-2.5 px-1 text-sm font-medium border-b-2 transition-colors ${
-              billTab === "current"
-                ? `border-${chamberColor}-600 text-${chamberColor}-700`
-                : "border-transparent text-slate-500 hover:text-slate-700"
-            }`}
-            style={
-              billTab === "current"
-                ? {
-                    borderColor:
-                      chamberColor === "blue" ? "#2563eb" : "#059669",
-                    color: chamberColor === "blue" ? "#1d4ed8" : "#047857",
-                  }
-                : undefined
-            }
-          >
-            Currently Assigned
-            {!loadingCommitteeBills && (
-              <Badge variant="secondary" className="ml-1.5 text-[10px]">
-                {currentBills.length}
-              </Badge>
-            )}
-          </button>
-          <button
-            onClick={() => setBillTab("all")}
-            className={`pb-2.5 px-1 text-sm font-medium border-b-2 transition-colors ${
-              billTab === "all"
-                ? `border-${chamberColor}-600 text-${chamberColor}-700`
-                : "border-transparent text-slate-500 hover:text-slate-700"
-            }`}
-            style={
-              billTab === "all"
-                ? {
-                    borderColor:
-                      chamberColor === "blue" ? "#2563eb" : "#059669",
-                    color: chamberColor === "blue" ? "#1d4ed8" : "#047857",
-                  }
-                : undefined
-            }
-          >
-            All Bills
-            {!loadingCommitteeBills && (
-              <Badge variant="secondary" className="ml-1.5 text-[10px]">
-                {allBills.length}
-              </Badge>
-            )}
-          </button>
+          {[
+            { id: "all", label: "All Bills", count: committeeBills.length },
+            { id: "tracked", label: "Tracked bills", count: trackedBills.length },
+          ].map(({ id, label, count }) => (
+            <button
+              key={id}
+              aria-pressed={billTab === id}
+              onClick={() => setBillTab(id)}
+              className={`pb-2.5 px-1 text-sm font-medium border-b-2 transition-colors ${
+                billTab !== id
+                  ? "border-transparent text-slate-500 hover:text-slate-700"
+                  : chamberColor === "blue"
+                    ? "border-blue-600 text-blue-700"
+                    : "border-emerald-600 text-emerald-700"
+              }`}
+            >
+              {label}
+              {!loadingCommitteeBills && (
+                <Badge variant="secondary" className="ml-1.5 text-[10px]">{count}</Badge>
+              )}
+            </button>
+          ))}
         </div>
 
-        {/* Tracking filter (only for Currently Assigned tab) */}
-        {billTab === "current" && (
+        {billTab === "tracked" && (
           <div className="flex items-center gap-1 mb-4 rounded-lg border border-slate-200 bg-slate-50 p-0.5 w-fit overflow-hidden">
             <button
               onClick={() => setTrackingFilter("all")}
@@ -1328,8 +1293,8 @@ export default function CommitteesPage() {
             <p className="text-slate-500 text-sm">
               {searchQuery
                 ? "No bills match your search"
-                : billTab === "current"
-                  ? "No bills are currently assigned to this committee"
+                : billTab === "tracked"
+                  ? "No tracked bills match this committee and filter"
                   : "No bills found for this committee"}
             </p>
           </div>
@@ -1398,7 +1363,7 @@ function BillRow({ bill, onViewDetails }) {
                   variant="outline"
                   className="text-[10px] bg-amber-50 text-amber-700 border-amber-200"
                 >
-                  Currently Assigned
+                  Committee on record
                 </Badge>
               )}
             </div>

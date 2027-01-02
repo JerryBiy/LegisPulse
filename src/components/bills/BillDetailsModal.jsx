@@ -538,7 +538,7 @@ export default function BillDetailsModal({
                 <div className="flex items-center gap-2 p-3 bg-orange-50 rounded-lg">
                   <AlertCircle className="w-4 h-4 text-orange-500" />
                   <span className="text-sm text-slate-700">
-                    <strong>Current Committee:</strong> {bill.current_committee}
+                    <strong>Committee on record</strong> {bill.current_committee}
                   </span>
                 </div>
               )}

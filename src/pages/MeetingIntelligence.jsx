@@ -1,3 +1,4 @@
+import { meetingTime } from "@/lib/georgiaTime";
 import { GeorgiaAvailability } from "@/components/legislative/SessionChoices";
 import React, { useState, useMemo, useEffect, useRef, useCallback } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -663,7 +664,7 @@ function MeetingList({
                       <div className="flex items-center gap-3 mt-2 text-sm text-slate-500">
                         <span>
                           {m.start_time
-                            ? format(new Date(m.start_time), "MMM d, h:mm a")
+                            ? meetingTime(m, "MMM d")
                             : "TBD"}
                         </span>
                         {m.chamber && (
@@ -1129,7 +1130,7 @@ function MeetingDetail({
                 <p className="text-sm text-slate-500 mt-0.5">
                   {CHAMBER_LABEL[meeting.chamber] ?? "Meeting"} ·{" "}
                   {meeting.start_time
-                    ? format(new Date(meeting.start_time), "EEE MMM d, h:mm a")
+                    ? meetingTime(meeting, "EEE MMM d")
                     : "Time TBD"}
                   {meeting.location ? ` · ${meeting.location}` : ""}
                 </p>

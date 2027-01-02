@@ -82,14 +82,20 @@ export const meetingAgenda = {
     const cacheId = rawId.startsWith(`${state}:${sid}:`)
       ? rawId
       : `${state}:${sid}:${rawId}`;
-    const { data, error } = await supabase
-      .from("ga_meetings_cache")
+    // Use the same sources as Calendar. New listings can arrive in the
+    // signed-in user's observations before they reach the shared archive.
+    const read = (table) => supabase
+      .from(table)
       .select("*")
       .eq("state", state)
       .eq("session_id", sid)
       .eq("id", cacheId)
       .maybeSingle();
-    if (error) throw error;
+    const [archive, observed] = await Promise.all([
+      read("ga_meetings_cache"), read("meeting_observations"),
+    ]);
+    const data = observed.data ?? archive.data;
+    if (!data && (archive.error || observed.error)) throw archive.error || observed.error;
     if (!data) return null;
     const stored = data.data && typeof data.data === "object" ? data.data : {};
     return {
@@ -99,6 +105,7 @@ export const meetingAgenda = {
       description: stored.description ?? data.description ?? "",
       start_time: stored.start_time ?? data.start_time,
       end_time: stored.end_time ?? data.end_time,
+      all_day: stored.all_day ?? data.all_day ?? false,
       location: stored.location ?? data.location ?? "",
       classification:
         stored.classification ?? data.classification ?? "Committee Meeting",

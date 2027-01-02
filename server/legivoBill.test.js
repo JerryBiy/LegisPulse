@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {Readable} from "node:stream";
 import {Buffer} from "node:buffer";
 import {buildLegivoHandler} from "./legivo.js";
-import {createBillReader,extractReview} from "./legivoBill.js";
+import {createBillReader,extractReview,purposeEntries} from "./legivoBill.js";
 import {contentDigest} from "./legivoIngest.js";
 import {createGeorgiaDetails} from "./georgiaDetail.js";
 import {billsInQuestion,reviewDraft} from "../src/lib/legivoEvidence.js";
@@ -132,6 +132,18 @@ test("sources only does not send a prompt, includes Code references and shares o
   assert.equal((await run({...payload,question:"private"})).status,400);
   assert.equal((await run({...payload,filters:{...filters,scope:"workspace"}})).status,400);
   assert.deepEqual(calls,[238529]);
+});
+
+test("sources-only summaries lead with the tax exemption, not the compliance boilerplate",()=>{
+  const content="AN ACT To provide a homestead exemption from municipal ad valorem taxes in the City of West Point; "+
+    "to provide for definitions; to provide for compliance with constitutional requirements and local tax law; "+
+    "to provide for effective dates; BE IT ENACTED. SECTION 1.";
+  const {passages}=extractReview({content,anchors:[{offset:0}],extraction:"pdf"});
+  const entries=purposeEntries(passages);
+  assert.equal(entries.length,1);
+  assert.match(entries[0].analysis,/provide a homestead exemption from municipal ad valorem taxes/);
+  assert.ok(content.includes(entries[0].quote));
+  assert.equal(entries[0].page,1);
 });
 
 test("AI outages, unsupported responses and disabled AI retain document evidence with an explicit fallback",async()=>{

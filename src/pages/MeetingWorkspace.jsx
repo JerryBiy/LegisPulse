@@ -1,3 +1,4 @@
+import { georgiaTime, meetingTime } from "@/lib/georgiaTime";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -270,13 +271,13 @@ export default function MeetingWorkspace() {
     }
   }, [selectedSessionId, sessionId, setSelectedSessionId]);
 
-  const { data: storedMeeting, isLoading: meetingLoading } = useQuery({
+  const { data: storedMeeting, isLoading: meetingLoading, isError: meetingError, refetch: retryMeeting } = useQuery({
     queryKey: ["meetingWorkspaceMeeting", state, sessionId, meetingId],
     queryFn: () => meetingAgenda.getMeeting(meetingId, sessionId, state),
     enabled: Boolean(meetingId && sessionId),
     initialData: routedMeeting || undefined,
   });
-  const meeting = storedMeeting ?? routedMeeting;
+  const meeting = routedMeeting ?? storedMeeting;
 
   const { data: bills = [], isLoading: billsLoading } = useQuery({
     queryKey: ["bills", state, sessionId],
@@ -418,8 +419,10 @@ export default function MeetingWorkspace() {
     return (
       <div className="p-8">
         <Card className="mx-auto max-w-xl p-8 text-center">
-          <h1 className="text-xl font-semibold">Meeting not found</h1>
-          <p className="mt-2 text-sm text-slate-500">Open this meeting again from Calendar so its latest details can be loaded.</p>
+          <h1 className="text-xl font-semibold">{meetingError ? "Meeting could not load" : "Meeting not found"}</h1>
+          {meetingError
+            ? <Button className="mr-2 mt-5" onClick={() => retryMeeting()}>Retry</Button>
+            : <p className="mt-2 text-sm text-slate-500">Open this meeting again from Calendar so its latest details can be loaded.</p>}
           <Button className="mt-5" onClick={() => navigate("/Calendar")}>Back to Calendar</Button>
         </Card>
       </div>
@@ -438,7 +441,7 @@ export default function MeetingWorkspace() {
           <span>→</span>
           <span>{workspace?.committee_name ?? workspaceMeeting?.committeeName}</span>
           <span>→</span>
-          <span>{meeting?.start_time ? format(parseISO(meeting.start_time), "MMM d, yyyy · h:mm a") : "Meeting"}</span>
+          <span>{meeting?.start_time ? meetingTime(meeting, "MMM d, yyyy") : "Meeting"}</span>
           <span>→</span>
           <span>Bills → Notes</span>
         </div>
@@ -449,8 +452,8 @@ export default function MeetingWorkspace() {
             </div>
             <h1 className="text-2xl font-bold sm:text-3xl">{meeting?.title}</h1>
             <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm text-slate-200">
-              <span className="flex items-center gap-1.5"><CalendarDays className="h-4 w-4" />{meeting?.start_time && format(parseISO(meeting.start_time), "EEEE, MMMM d, yyyy")}</span>
-              <span className="flex items-center gap-1.5"><Clock className="h-4 w-4" />{meeting?.start_time && format(parseISO(meeting.start_time), "h:mm a")}</span>
+              <span className="flex items-center gap-1.5"><CalendarDays className="h-4 w-4" />{meeting?.start_time && format(georgiaTime(meeting.start_time), "EEEE, MMMM d, yyyy")}</span>
+              <span className="flex items-center gap-1.5"><Clock className="h-4 w-4" />{meeting?.start_time && meetingTime(meeting)}</span>
               {meeting?.location && <span className="flex items-center gap-1.5"><MapPin className="h-4 w-4" />{meeting.location}</span>}
             </div>
           </div>

@@ -140,10 +140,34 @@ module.exports = async function analyst({server,page,go,click,expect,shot,uid,re
   await shot('Mobile-topic')
   await page.setViewportSize({width:1440,height:970})
   await db.exec("insert into x_feed_sync_state(state,last_error) values ('GA','402 credits') on conflict(state) do update set last_error='402 credits'")
+  await db.exec("update legislative_bill_cache set payload=payload||jsonb_build_object('current_committee','Education') where state='GA' and session_id=9001 and bill_number='HB10'")
+  await db.exec("update bills set current_committee='Education' where state='GA' and session_id=9001 and bill_number='HB10'")
+  await page.route('**/rest/v1/calendar_events?*',route=>route.fulfill({json:[{
+    id:'late-hearing',title:'Check hearing',start_time:'2026-12-16T01:30:00Z',end_time:'2026-12-16T02:30:00Z',
+  }]}))
   for(const [route,heading] of [['Committees','Georgia Legislative Committees'],['XFeed','X Feed'],['Calendar','Calendar'],
     ['MeetingIntelligence','Meeting Intelligence'],['Settings','Account Settings']]){
     await go('/'+route)
     await page.getByRole('heading',{name:heading,exact:true}).first().waitFor()
+    if(route==='Committees'){
+      await click(/House of Representatives committees/)
+      await click(/^Education/)
+      const allBills=page.getByRole('button',{name:/^All Bills\s*1$/})
+      await allBills.waitFor()
+      assert.equal(await allBills.getAttribute('aria-pressed'),'true')
+      await click(/^Tracked bills\s*\d+$/i)
+      await expect('All Saved')
+      await allBills.click()
+    }
+    if(route==='Calendar'){
+      await expect('Eastern time')
+      const hearing=page.locator('[data-date="2026-12-15"]').getByRole('button',{name:/Check hearing/})
+      await hearing.waitFor()
+      assert.match(await hearing.innerText(),/8:30/)
+      await hearing.click()
+      assert.equal(await page.locator('input[type=datetime-local]').first().inputValue(),'2026-12-15T20:30')
+      await page.keyboard.press('Escape')
+    }
     if(route==='XFeed'){
       await expect('Georgia bill activity')
       await expect(/credit or payment issue/)
@@ -155,6 +179,25 @@ module.exports = async function analyst({server,page,go,click,expect,shot,uid,re
     await shot(route)
     assert.equal(await page.getByText('This view could not load.').count(),0)
   }
+  // A copied meeting URL has no router state. Newly observed meetings may
+  // only be available in the current user's RLS-protected observation cache.
+  const meeting = {
+    id:'legis-calendar-test', title:'Calendar test committee',
+    start_time:'2026-12-15T12:00:00-05:00', end_time:'2026-12-15T18:00:00Z',
+  }
+  await request(db,uid,`insert into meeting_observations(state,session_id,id,start_time,data)
+    values('GA',9001,$1,$2,$3)`,['GA:9001:'+meeting.id,meeting.start_time,JSON.stringify(meeting)])
+  await request(db,uid,`insert into meeting_agenda_workspaces
+    (state,session_id,meeting_id,meeting_title,meeting_start,committee_name,official_agenda_bill_numbers)
+    values('GA',9001,$1,$2,$3,'Calendar test','{}')`,[meeting.id,meeting.title,meeting.start_time])
+  await go('/MeetingWorkspace?meetingId='+meeting.id+'&sessionId=9001&state=GA')
+  await expect(meeting.title)
+  await expect('Tuesday, December 15, 2026')
+  await expect('12:00 PM ET')
+  await expect('No bills on the working agenda')
+  await shot('Meeting-direct-link')
+  await go('/MeetingWorkspace?meetingId='+meeting.id+'&sessionId=9002&state=GA')
+  await expect('Meeting not found')
   assert.deepEqual(ai,[])
   console.log('Analyst checks passed, including session changes, long documents, tasks and meeting follow-up')
 }

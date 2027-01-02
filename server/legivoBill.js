@@ -110,9 +110,11 @@ export function extractReview(row,question=""){
 export function purposeEntries(passages){
   const clauses=[];
   for(const p of passages){
-    for(const match of p.text.matchAll(/(?:^|; )to ((?:require|allow|establish|prohibit|create|provide for|authorize|revise|repeal|extend|designate|increase|reduce|recognize|commend|urge|amend)\b[^;]{24,330})(?=;|\.$)/gi)){
+    for(const match of p.text.matchAll(/(?:^|; )to ((?:require|allow|establish|prohibit|create|provide|authorize|revise|repeal|extend|designate|increase|reduce|recognize|commend|urge|amend)\b[^;]{24,330})(?=;|\.$)/gi)){
       const phrase=match[1];
-      if(/related matters|effective date|conforming changes|so as to|statutory construction|\bsuch\b|\bthereof\b/i.test(phrase))continue;
+      // Captions can start with "provide a ...", then list procedural clauses.
+      // Do not let a stock compliance clause stand in for the proposal.
+      if(/related matters|effective date|conforming changes|so as to|statutory construction|^provide for (?:compliance with constitutional requirements|definitions?\b|applicability\b)|\bsuch\b|\bthereof\b/i.test(phrase))continue;
       clauses.push({p,phrase});
     }
   }

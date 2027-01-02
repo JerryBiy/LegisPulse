@@ -1,3 +1,4 @@
+import { georgiaTime, eventTime, eventInstant, storedRange } from "@/lib/georgiaTime";
 import { GeorgiaAvailability } from "@/components/legislative/SessionChoices";
 import { useState, useMemo, useCallback, useRef, useEffect } from "react";
 import { flushSync } from "react-dom";
@@ -46,7 +47,7 @@ import {
   eachDayOfInterval,
   isSameDay,
   isSameMonth,
-  isToday,
+  isValid,
   setHours,
   setMinutes,
   parseISO,
@@ -218,7 +219,7 @@ const writeCalendarPosition = (storageKey, position) => {
 
 // ── Helper: default new event ────────────────────────────────
 const makeDefaultEvent = (date) => {
-  const now = date || new Date();
+  const now = date || georgiaTime();
   const start = setMinutes(setHours(now, now.getHours() + 1), 0);
   const end = setMinutes(setHours(now, now.getHours() + 2), 0);
   return {
@@ -238,7 +239,7 @@ const replaceEventsInRange = (previous, incoming, rangeStart, rangeEnd) => {
   const byId = new Map();
 
   for (const event of previous ?? []) {
-    const date = String(event.start_time || "").slice(0, 10);
+    const date = event.start_time ? format(georgiaTime(event.start_time), "yyyy-MM-dd") : "";
     if (!date || date < start || date > end) {
       byId.set(event.id, event);
     }
@@ -279,7 +280,7 @@ export default function CalendarPage() {
   const providerSessionId = providerSessionMapping?.gaSessionId ?? null;
   const hasProviderSession = Boolean(providerSessionId);
   const { toast } = useToast();
-  const [currentDate, setCurrentDate] = useState(new Date());
+  const [currentDate, setCurrentDate] = useState(georgiaTime());
   const [view, setView] = useState("month"); // month | week | day
   const [modalOpen, setModalOpen] = useState(false);
   const [editingEvent, setEditingEvent] = useState(null);
@@ -292,10 +293,10 @@ export default function CalendarPage() {
   const [selectedTeamId, setSelectedTeamId] = useState(null);
   // For month view: the label shown in the header, updated by scroll
   const [scrollMonthLabel, setScrollMonthLabel] = useState(
-    format(new Date(), "MMMM yyyy"),
+    format(georgiaTime(), "MMMM yyyy"),
   );
   const [focusedMonthDate, setFocusedMonthDate] = useState(
-    startOfMonth(new Date()),
+    startOfMonth(georgiaTime()),
   );
   const pageScrollRef = useRef(null);
   const stickyHeaderRef = useRef(null);
@@ -356,7 +357,7 @@ export default function CalendarPage() {
     const savedPosition = readCalendarPosition(positionStorageKey);
     restoredPositionRef.current = savedPosition;
     setRestoredPosition(savedPosition);
-    const now = new Date();
+    const now = georgiaTime();
     const nextDate = savedPosition?.monthDate
       ? savedPosition.monthDate
       : selectedSessionStartYear && now.getFullYear() < selectedSessionStartYear
@@ -473,19 +474,22 @@ export default function CalendarPage() {
   ]);
 
   // ── Fetch user events ──────────────────────────────────────
+  const personalRange = useMemo(() => storedRange(queryRange, true), [queryRange]);
+  const meetingRange = useMemo(() => storedRange(queryRange), [queryRange]);
+
   const { data: userEvents = [], isLoading: isLoadingUser, error:userError, refetch:retryEvents } = useQuery({
     queryKey: [
       "calendarEvents",
       state,
       selectedSessionId,
-      queryRange.start,
-      queryRange.end,
+      personalRange.start,
+      personalRange.end,
     ],
     queryFn: () =>
       api.calendarEvents.list(
         selectedSessionId,
-        queryRange.start,
-        queryRange.end,
+        personalRange.start,
+        personalRange.end,
         state,
       ),
     enabled: isReady && isCalendarSessionReady,
@@ -504,13 +508,13 @@ export default function CalendarPage() {
       state,
       selectedSessionId,
       providerSessionId,
-      queryRange.start,
-      queryRange.end,
+      meetingRange.start,
+      meetingRange.end,
     ],
     queryFn: () =>
       fetchCachedMeetings(
-        queryRange.start,
-        queryRange.end,
+        meetingRange.start,
+        meetingRange.end,
         selectedSessionId,
         state,
         providerSessionId,
@@ -688,7 +692,7 @@ export default function CalendarPage() {
           focusedIds.has(event.id) &&
           event.agendaUrl &&
           (view !== "month" ||
-            String(event.start_time).slice(0, 7) === visibleMonthKey),
+            format(georgiaTime(event.start_time), "yyyy-MM") === visibleMonthKey),
       );
     },
     [focusedLegEvents, focusedMonthDate, legEventsWithCommittees, view],
@@ -882,7 +886,12 @@ export default function CalendarPage() {
       }
       merged.push(...filtered);
     }
-    return merged.sort(
+    // Project once per event, outside the week view's day/hour loops.
+    return merged.map((event) => ({
+      ...event,
+      displayStart: eventTime(event),
+      displayEnd: eventTime(event, "end_time"),
+    })).sort(
       (a, b) =>
         new Date(a.start_time).getTime() - new Date(b.start_time).getTime(),
     );
@@ -1002,8 +1011,8 @@ export default function CalendarPage() {
     setFormData({
       title: ev.title,
       description: ev.description ?? "",
-      start_time: format(parseISO(ev.start_time), "yyyy-MM-dd'T'HH:mm"),
-      end_time: format(parseISO(ev.end_time), "yyyy-MM-dd'T'HH:mm"),
+      start_time: format(ev.displayStart, "yyyy-MM-dd'T'HH:mm"),
+      end_time: format(ev.displayEnd, "yyyy-MM-dd'T'HH:mm"),
       all_day: ev.all_day ?? false,
       color: ev.color ?? "blue",
       location: ev.location ?? "",
@@ -1016,11 +1025,19 @@ export default function CalendarPage() {
       toast({ title: "Title is required", variant: "destructive" });
       return;
     }
+    const start = eventInstant(formData.start_time, formData.all_day);
+    const end = eventInstant(formData.end_time, formData.all_day);
+    const matchesInput = (date, value) =>
+      isValid(date) && format(formData.all_day ? date : georgiaTime(date), "yyyy-MM-dd'T'HH:mm") === value.slice(0, 16);
+    if (!matchesInput(start, formData.start_time) || !matchesInput(end, formData.end_time) || end <= start) {
+      toast({ title: "Choose valid dates and an end time after the start.", variant: "destructive" });
+      return;
+    }
     const payload = {
       title: formData.title.trim(),
       description: formData.description.trim() || null,
-      start_time: new Date(formData.start_time).toISOString(),
-      end_time: new Date(formData.end_time).toISOString(),
+      start_time: start.toISOString(),
+      end_time: end.toISOString(),
       all_day: formData.all_day,
       color: formData.color,
       location: formData.location.trim() || null,
@@ -1054,7 +1071,7 @@ export default function CalendarPage() {
     else setCurrentDate((d) => subDays(d, 1));
   }, [view]);
   const goToday = () => {
-    const today = new Date();
+    const today = georgiaTime();
     setCurrentDate(today);
     if (view === "month") setScrollMonthLabel(format(today, "MMMM yyyy"));
   };
@@ -1088,7 +1105,10 @@ export default function CalendarPage() {
           >
             <div className="flex items-center gap-2">
               <CalendarDays className="w-6 h-6 text-blue-600" />
-              <h1 className="text-xl font-bold text-slate-900">Calendar</h1>
+              <div>
+                <h1 className="text-xl font-bold text-slate-900">Calendar</h1>
+                <p className="text-xs text-slate-500">Eastern time</p>
+              </div>
               <Button
                 size="sm"
                 variant={showLegislative ? "default" : "outline"}
@@ -1279,7 +1299,7 @@ export default function CalendarPage() {
               )}
               <Button
                 size="sm"
-                onClick={() => openNewEvent(new Date())}
+                onClick={() => openNewEvent(georgiaTime())}
                 className="ml-1"
               >
                 <Plus className="w-4 h-4 mr-1" /> Event
@@ -1440,7 +1460,7 @@ export default function CalendarPage() {
               {/* Dates */}
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-2">
-                  <Label>Start</Label>
+                  <Label>Start{!formData.all_day && " (ET)"}</Label>
                   <Input
                     type={formData.all_day ? "date" : "datetime-local"}
                     value={
@@ -1459,7 +1479,7 @@ export default function CalendarPage() {
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label>End</Label>
+                  <Label>End{!formData.all_day && " (ET)"}</Label>
                   <Input
                     type={formData.all_day ? "date" : "datetime-local"}
                     value={
@@ -1663,6 +1683,7 @@ function MonthView({
   initialScrollPosition,
   onScrollPositionChange,
 }) {
+  const todayET = georgiaTime();
   const INITIAL_BEFORE = 12;
   const INITIAL_AFTER = 12;
   const LOAD_MORE = 18; // add 18 months each time we hit an edge
@@ -1685,7 +1706,7 @@ function MonthView({
   const eventsByDay = useMemo(() => {
     const map = {};
     events.forEach((ev) => {
-      const key = format(parseISO(ev.start_time), "yyyy-MM-dd");
+      const key = format(ev.displayStart, "yyyy-MM-dd");
       if (!map[key]) map[key] = [];
       map[key].push(ev);
     });
@@ -1932,10 +1953,11 @@ function MonthView({
                 }
 
                 const dayEvents = eventsByDay[key] ?? [];
-                const today = isToday(day);
+                const today = isSameDay(day, todayET);
                 return (
                   <div
                     key={key}
+                    data-date={key}
                     className="h-[88px] sm:h-[96px] border-b border-r border-slate-100 p-1 overflow-hidden cursor-pointer transition-colors hover:bg-slate-50"
                     onClick={() => onDayClick(day)}
                     onDoubleClick={(e) => {
@@ -1978,7 +2000,7 @@ function MonthView({
                             )}
                             {!ev.all_day && !isLeg && (
                               <span className="font-medium mr-1">
-                                {format(parseISO(ev.start_time), "h:mm")}
+                                {format(ev.displayStart, "h:mm")}
                               </span>
                             )}
                             {ev.is_special_session && (
@@ -2011,6 +2033,7 @@ function MonthView({
 // Week View
 // ═══════════════════════════════════════════════════════════════
 function WeekView({ currentDate, events, onNewEvent, onEditEvent }) {
+  const todayET = georgiaTime();
   const weekStart = startOfWeek(currentDate, { weekStartsOn: 0 });
   const weekDays = eachDayOfInterval({
     start: weekStart,
@@ -2032,7 +2055,7 @@ function WeekView({ currentDate, events, onNewEvent, onEditEvent }) {
             </div>
             <div
               className={`text-sm font-bold mt-0.5 w-7 h-7 mx-auto flex items-center justify-center rounded-full ${
-                isToday(d) ? "bg-blue-600 text-white" : "text-slate-700"
+                isSameDay(d, todayET) ? "bg-blue-600 text-white" : "text-slate-700"
               }`}
             >
               {format(d, "d")}
@@ -2053,14 +2076,14 @@ function WeekView({ currentDate, events, onNewEvent, onEditEvent }) {
               {weekDays.map((day) => {
                 const dayKey = format(day, "yyyy-MM-dd");
                 const hourEvents = events.filter((ev) => {
-                  const evStart = parseISO(ev.start_time);
+                  const evStart = ev.displayStart;
                   return isSameDay(evStart, day) && evStart.getHours() === hour;
                 });
                 // Get layout for ALL timed events on this day so columns
                 // are consistent across hours.
                 const dayTimedEvents = events.filter(
                   (ev) =>
-                    !ev.all_day && isSameDay(parseISO(ev.start_time), day),
+                    !ev.all_day && isSameDay(ev.displayStart, day),
                 );
                 const layout = layoutOverlappingEvents(dayTimedEvents);
                 const hourLayout = layout.filter(({ ev }) =>
@@ -2080,7 +2103,7 @@ function WeekView({ currentDate, events, onNewEvent, onEditEvent }) {
                       );
                       const heightPx = Math.max(20, (mins / 60) * 56);
                       const topOffset =
-                        parseISO(ev.start_time).getMinutes() * (56 / 60);
+                        ev.displayStart.getMinutes() * (56 / 60);
                       const widthPct = 100 / totalCols;
                       const leftPct = col * widthPct;
                       return (
@@ -2115,8 +2138,8 @@ function WeekView({ currentDate, events, onNewEvent, onEditEvent }) {
                           </span>
                           {mins >= 60 && totalCols <= 2 && (
                             <span className="text-[10px] opacity-70">
-                              {format(parseISO(ev.start_time), "h:mm a")}
-                              {!ev.estimated_end && " – "+format(parseISO(ev.end_time), "h:mm a")}
+                              {format(ev.displayStart, "h:mm a")}
+                              {!ev.estimated_end && " – "+format(ev.displayEnd, "h:mm a")}
                             </span>
                           )}
                         </button>
@@ -2139,7 +2162,7 @@ function WeekView({ currentDate, events, onNewEvent, onEditEvent }) {
 function DayView({ currentDate, events, onNewEvent, onEditEvent }) {
   const dayEvents = useMemo(
     () =>
-      events.filter((ev) => isSameDay(parseISO(ev.start_time), currentDate)),
+      events.filter((ev) => isSameDay(ev.displayStart, currentDate)),
     [events, currentDate],
   );
   const allDayEvents = dayEvents.filter((ev) => ev.all_day);
@@ -2191,7 +2214,7 @@ function DayView({ currentDate, events, onNewEvent, onEditEvent }) {
         <div className="grid grid-cols-[60px_1fr]">
           {HOURS.map((hour) => {
             const hourEvents = timedEvents.filter(
-              (ev) => parseISO(ev.start_time).getHours() === hour,
+              (ev) => ev.displayStart.getHours() === hour,
             );
             return (
               <div key={hour} className="contents">
@@ -2214,7 +2237,7 @@ function DayView({ currentDate, events, onNewEvent, onEditEvent }) {
                       );
                       const heightPx = Math.max(24, (mins / 60) * 64);
                       const topOffset =
-                        parseISO(ev.start_time).getMinutes() * (64 / 60);
+                        ev.displayStart.getMinutes() * (64 / 60);
                       const widthPct = 100 / totalCols;
                       const leftPct = col * widthPct;
                       return (
@@ -2252,9 +2275,9 @@ function DayView({ currentDate, events, onNewEvent, onEditEvent }) {
                               <span className="flex items-center gap-0.5">
                                 <Clock className="w-3 h-3" />
                                 {format(
-                                  parseISO(ev.start_time),
+                                  ev.displayStart,
                                   "h:mm a",
-                                )}{!ev.estimated_end && " – "+format(parseISO(ev.end_time), "h:mm a")}
+                                )}{!ev.estimated_end && " – "+format(ev.displayEnd, "h:mm a")}
                               </span>
                               {ev.location && totalCols <= 2 && (
                                 <span className="flex items-center gap-0.5 truncate">
@@ -2329,8 +2352,8 @@ function LegislativeEventModal({
   const startFormatted = (() => {
     try {
       return event.all_day
-        ? format(parseISO(event.start_time), "MMMM d, yyyy")
-        : format(parseISO(event.start_time), "MMMM d, yyyy 'at' h:mm a");
+        ? format(event.displayStart, "MMMM d, yyyy")
+        : format(event.displayStart, "MMMM d, yyyy 'at' h:mm a 'ET'");
     } catch {
       return event.start_time;
     }
@@ -2339,8 +2362,8 @@ function LegislativeEventModal({
   const endFormatted = (() => {
     try {
       return event.all_day
-        ? format(parseISO(event.end_time), "MMMM d, yyyy")
-        : format(parseISO(event.end_time), "h:mm a");
+        ? format(event.displayEnd, "MMMM d, yyyy")
+        : format(event.displayEnd, "h:mm a 'ET'");
     } catch {
       return event.end_time;
     }

@@ -11,7 +11,8 @@ const auth=n=>({user:profile(n),access_token:'synthetic-'+n,refresh_token:'local
   token_type:'bearer',expires_at:Math.floor(Date.now()/1000)+7200})
 const assets=new URL('../dist/',import.meta.url)
 const list=['x_feed_sync_state','x_posts','x_bill_movements','teams','bills','legislative_bill_cache','team_bills','tracked_bill_ids','bill_session_sync_state','meeting_notes','ga_meeting_briefs',
- 'meeting_note_comments','meeting_transcripts','notifications','team_chat_messages','user_bill_metadata','meeting_observations']
+ 'meeting_note_comments','meeting_transcripts','notifications','team_chat_messages','user_bill_metadata','meeting_observations',
+ 'meeting_agenda_workspaces','meeting_agenda_items']
 const pick=(p,key)=>p.get(key)?.replace(/^eq\./,'')
 async function query(db,n,url,body,method,team) {
  const name=url.pathname.split('/').at(-1)
@@ -55,7 +56,7 @@ async function query(db,n,url,body,method,team) {
  else if(name==='legislative_bill_cache') rows=await run("select *,payload->>'title' as title from legislative_bill_cache")
  else if(name==='bills') rows=await run('select * from bills order by id')
  else if (list.includes(name))rows=await run('select * from public.'+name+' limit 100')
- for(const k of ['id','video_id','user_id','status','team_id','state','session_id','bill_number','visibility','author_id','created_by','role']){
+ for(const k of ['id','video_id','user_id','status','team_id','state','session_id','bill_number','visibility','author_id','created_by','role','meeting_id','workspace_id']){
    if(url.searchParams.get(k)?.startsWith('eq.')) rows=rows.filter(r=>String(r[k])===pick(url.searchParams,k))
  }
  if(name==='bills'){
