@@ -26,7 +26,7 @@ function find(root,name){
   visit(root)
   return result
 }
-function plain(node){
+export function plain(node){
   if(!node || ['script','style','iframe'].includes(node.tagName))return ''
   if(node.nodeName==='#text')return node.value
   return (node.childNodes||[]).map(plain).join(' ').replace(/\s+/g,' ').trim()

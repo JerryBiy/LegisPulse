@@ -211,6 +211,15 @@ module.exports = async function analyst({server,page,go,click,expect,shot,uid,re
   }]}))
   for(const [route,heading] of [['Committees','Georgia Legislative Committees'],['XFeed','X Feed'],['Calendar','Calendar'],
     ['MeetingIntelligence','Meeting Intelligence'],['Settings','Account Settings']]){
+    if(route==='XFeed'){
+      // Stable press records even after refreshing the bundled backups.
+      const office=(host,id)=>({available:false,checked:'2099-01-01T00:00:00Z',records:[{
+        id,title:'Public release '+id,url:'https://'+host+'/release/',date:'2026-12-23T17:00:00Z',bills:['SB3EX']
+      }]})
+      await page.route('**/api/updates/georgia',r=>r.fulfill({json:{
+        xEnabled:false,house:office('house-press.com',1),senate:office('senatepress.net',2)
+      }}))
+    }
     await go('/'+route)
     await page.getByRole('heading',{name:heading,exact:true}).first().waitFor()
     if(route==='Committees'){
@@ -233,12 +242,35 @@ module.exports = async function analyst({server,page,go,click,expect,shot,uid,re
       await page.keyboard.press('Escape')
     }
     if(route==='XFeed'){
+      await expect('House & Senate releases')
+      await expect(/Saved .* ET/)
+      const xSearch=new URL(await page.getByRole('link',{name:/Latest on X/}).getAttribute('href'))
+      assert.equal(xSearch.origin,'https://x.com')
+      assert.equal(xSearch.searchParams.get('f'),'live')
+      assert.match(xSearch.searchParams.get('q'),/^from:GAHouseHub OR from:GASenatePress$/i)
+      await shot('Georgia-releases')
+      await page.getByLabel('Search press releases').fill('SB 3 EX')
+      await expect('SB 3EX')
+      await page.getByLabel('Press office').selectOption('house')
+      assert.ok(await page.locator('ol a[href^="https://house-press.com/"]').count())
+      assert.equal(await page.locator('ol a[href^="https://senatepress.net/"]').count(),0)
+      await click('Bill activity')
       await expect('Georgia bill activity')
-      await expect(/credit or payment issue/)
       await page.getByLabel('Search session bills').fill('HB 10')
       await expect(/Education, safety and transportation/)
+      await click('Saved X posts')
+      await expect(/Automatic X collection and X alerts are off/)
       await click('All Official X Posts')
       await expect('No X Posts Yet')
+      await page.unroute('**/api/updates/georgia')
+      await page.route('**/api/updates/georgia',async r=>{
+        const response=await r.fetch()
+        await r.fulfill({json:{...await response.json(),xEnabled:true}})
+      })
+      await go('/XFeed')
+      await click('Saved X posts')
+      await expect(/credit or payment issue/)
+      await page.unroute('**/api/updates/georgia')
     }
     await shot(route)
     assert.equal(await page.getByText('This view could not load.').count(),0)

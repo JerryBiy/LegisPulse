@@ -437,7 +437,16 @@ function postRow(post, sessionId, relatedBillNumbers) {
 
 let running = false;
 
+// An old bearer token must never turn paid collection back on by itself.
+export function xReadsEnabled(env = process.env) {
+  return env.X_PAID_READS_ENABLED === "true" && env.PULSE_OFFLINE !== "true" &&
+    Boolean(env.X_BEARER_TOKEN?.trim() && env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY);
+}
+
 export async function runXFeedSync() {
+  if (process.env.X_PAID_READS_ENABLED !== "true" || process.env.PULSE_OFFLINE === "true") {
+    return { skipped: true, reason: "Paid X reads are disabled" };
+  }
   if (running) return { skipped: true, reason: "already running" };
   const bearerToken = String(process.env.X_BEARER_TOKEN ?? "").trim();
   const supabaseUrl = process.env.SUPABASE_URL;
@@ -649,12 +658,8 @@ export async function runXFeedSync() {
 }
 
 export function startXFeedScheduler() {
-  if (!process.env.X_BEARER_TOKEN) {
-    console.log("[x-feed] scheduler disabled (X_BEARER_TOKEN is not configured)");
-    return;
-  }
-  if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
-    console.log("[x-feed] scheduler disabled (no Supabase service credentials)");
+  if (!xReadsEnabled()) {
+    console.log("[x-feed] scheduler disabled (paid reads off or configuration incomplete)");
     return;
   }
   const interval = Math.max(

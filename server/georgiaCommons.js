@@ -39,16 +39,24 @@ export function commonsSlug(session) {
   return String(start) + "-" + (special ? "special" : end)
 }
 
+export const atlantaMeetingsPath = "meetings?place_fips=1304000&level=municipal&include_overlapping=false&limit=40"
+export const atlantaUpcomingPath = atlantaMeetingsPath + "&upcoming=true"
+
 // Only identifier lookups and fixed listing filters. No arbitrary search text,
 // target URLs, caller-provided headers, redirects, or additional collections.
 function resolvePath(path) {
   check(typeof path === "string" && path.length <= 2500 && !/[#\\\s\x00-\x1f]|\/\//.test(path))
+  if (path === atlantaMeetingsPath || path === atlantaUpcomingPath) return origin + path
   const [raw, query, extra] = path.replace(/^\//, "").split("?")
   check(extra === undefined)
   const route = decodeURIComponent(raw)
   const params = new URLSearchParams(query)
   const keys = [...params.keys()]
   check(new Set(keys).size === keys.length)
+  if(/^documents\/(?:agenda|minutes):20\d\d-\d\d-\d\d\/atlanta-[a-z0-9-]{1,120}$/.test(route)){
+    check(!query)
+    return origin+route
+  }
   if(route.startsWith("documents/meeting:")){
     const parts=route.endsWith("/parts/transcript")
     const id=route.slice(10,parts?-"/parts/transcript".length:undefined)

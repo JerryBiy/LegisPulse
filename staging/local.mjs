@@ -81,6 +81,8 @@ export async function preview(){
   res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; connect-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-ancestors 'none'; form-action 'self'; object-src 'none'")
   try{
    const path=url.pathname
+   if(path==='/api/civic/atlanta/meetings')return json(JSON.parse(await readFile(new URL('../src/data/atlantaMeetings.json',import.meta.url),'utf8')))
+   if(path==='/api/updates/georgia')return json({...JSON.parse(await readFile(new URL('../src/data/georgiaPress.json',import.meta.url),'utf8')),xEnabled:false})
    if(path==='/api/civic/atlanta')return json(JSON.parse(await readFile(new URL('../src/data/atlanta.json',import.meta.url),'utf8')))
    if(path.startsWith('/api/'))return json({error:'Offline preview'},503)
    if(path.startsWith('/rest/')||path.startsWith('/auth/')){

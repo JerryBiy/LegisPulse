@@ -664,8 +664,8 @@ export default function Settings() {
                   X Bill-Movement Early Alerts
                 </Label>
                 <p className="text-sm text-slate-600 mt-1">
-                  Notify me when an official Georgia legislative X account
-                  reports meaningful movement on a personal or team bill.
+                  Applies only when the server collects X posts. This preference
+                  cannot enable paid collection. Press releases do not trigger X alerts.
                 </p>
               </div>
               <Switch

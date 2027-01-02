@@ -1,3 +1,4 @@
+import {serveFeed,serveCityDocument} from "./server/publicFeeds.js";
 import {serveAtlanta} from "./server/atlanta.js";
 import { createServer } from "node:http";
 import { buildProviderHandler } from "./server/providers.js";
@@ -99,6 +100,9 @@ const server = createServer((req, res) => {
     res.writeHead(400).end();
     return;
   }
+  if (pathname === "/api/updates/georgia") return serveFeed(req,res,"georgia");
+  if (pathname.startsWith("/api/civic/atlanta/documents/")) return serveCityDocument(req,res,pathname);
+  if (pathname === "/api/civic/atlanta/meetings") return serveFeed(req,res,"atlanta");
   if (pathname === "/api/civic/atlanta") return serveAtlanta(req,res);
   if (pathname === "/api/legivo") return legivo(req,res);
   if (/^\/api\/providers\/(georgia|analysis|speech)$/.test(pathname)) {

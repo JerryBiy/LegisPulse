@@ -1,0 +1,775 @@
+{
+  "house": {
+    "checked": "2027-01-02T11:09:04.885Z",
+    "available": false,
+    "records": [
+      {
+        "id": 17476,
+        "title": "Rep. Rick Townsend Urges Helmet Safety Requirements, Plans to Introduce Legislation for Young Electric Scooter Drivers and Riders",
+        "date": "2026-12-30T18:55:58Z",
+        "url": "https://house-press.com/rep-rick-townsend-urges-helmet-safety-requirements-plans-to-introduce-legislation-for-young-electric-scooter-drivers-and-riders/",
+        "bills": []
+      },
+      {
+        "id": 17474,
+        "title": "Rep. Michelle Au to Host Pre-Legislative Session Town Hall Meeting with House Minority Leader Todd Jones in Johns Creek",
+        "date": "2026-12-30T17:11:14Z",
+        "url": "https://house-press.com/rep-michelle-au-to-host-pre-legislative-session-town-hall-meeting-with-house-minority-leader-todd-jones-in-johns-creek/",
+        "bills": []
+      },
+      {
+        "id": 17472,
+        "title": "Rep. Floyd Griffin: The Presidency, the Constitution and the Rule of Law",
+        "date": "2026-12-29T17:15:02Z",
+        "url": "https://house-press.com/rep-floyd-griffin-the-presidency-the-constitution-and-the-rule-of-law/",
+        "bills": []
+      },
+      {
+        "id": 17470,
+        "title": "Rep. Rick Townsend Appointed to Georgia High School Athletics Overview Committee",
+        "date": "2026-12-29T14:09:01Z",
+        "url": "https://house-press.com/rep-rick-townsend-appointed-to-georgia-high-school-athletics-overview-committee/",
+        "bills": [
+          "SB288"
+        ]
+      },
+      {
+        "id": 17467,
+        "title": "Rep. Eric Bell Announces Annual School Supply Donation Drive and ‘Still ‘N School’ Distribution Event",
+        "date": "2026-12-28T15:41:30Z",
+        "url": "https://house-press.com/rep-eric-bell-announces-annual-school-supply-donation-drive-and-still-n-school-distribution-event/",
+        "bills": []
+      },
+      {
+        "id": 17464,
+        "title": "Speaker Jon Burns Appoints Rep. Rick Townsend to Recreational Authorities Overview Committee",
+        "date": "2026-12-28T14:07:50Z",
+        "url": "https://house-press.com/speaker-jon-burns-appoints-rep-rick-townsend-to-recreational-authorities-overview-committee/",
+        "bills": []
+      },
+      {
+        "id": 17462,
+        "title": "Joint Election Equipment Specifications and Standards Committee Releases Final Committee Report",
+        "date": "2026-12-23T19:10:37Z",
+        "url": "https://house-press.com/joint-election-equipment-specifications-and-standards-committee-releases-final-committee-report/",
+        "bills": [
+          "SB3EX"
+        ]
+      },
+      {
+        "id": 17460,
+        "title": "Rep. Kim Schofield: Poverty is a Policy Choice",
+        "date": "2026-12-23T18:27:37Z",
+        "url": "https://house-press.com/rep-kim-schofield-poverty-is-a-policy-choice/",
+        "bills": []
+      },
+      {
+        "id": 17458,
+        "title": "Rep. Marvin Lim Urges Fannie Mae, Freddie Mac and Other Lenders to Strengthen Oversight of Apartment Safety",
+        "date": "2026-12-23T15:18:40Z",
+        "url": "https://house-press.com/rep-marvin-lim-urges-fannie-mae-freddie-mac-and-other-lenders-to-strengthen-oversight-of-apartment-safety/",
+        "bills": [
+          "HB344"
+        ]
+      },
+      {
+        "id": 17456,
+        "title": "Rep. Scott Hilton Appointed by Governor Brian Kemp to Serve on State Board of Education",
+        "date": "2026-12-22T17:35:07Z",
+        "url": "https://house-press.com/rep-scott-hilton-appointed-by-governor-brian-kemp-to-serve-on-state-board-of-education/",
+        "bills": []
+      },
+      {
+        "id": 17454,
+        "title": "EDITORIAL: Rep. Kim Schofield: Our Hair, Our Health, Our Humanity: Why Georgia Must Pass the CROWN Act Now",
+        "date": "2026-12-21T19:40:19Z",
+        "url": "https://house-press.com/editorial-rep-kim-schofield-our-hair-our-health-our-humanity-why-georgia-must-pass-the-crown-act-now/",
+        "bills": [
+          "HB135"
+        ]
+      },
+      {
+        "id": 17451,
+        "title": "Rep. Steven Sainz Announces $2 Million Broadband Investment to Expand Fiber Internet Access in Northern Camden County, Highlights CB Yadav’s Appointment to GTA Board",
+        "date": "2026-12-21T18:24:56Z",
+        "url": "https://house-press.com/rep-steven-sainz-announces-2-million-broadband-investment-to-expand-fiber-internet-access-in-northern-camden-county-highlights-cb-yadavs-appointment-to-gta-board/",
+        "bills": []
+      },
+      {
+        "id": 17449,
+        "title": "Rep. Matthew Gambill Receives Inaugural Speaker David Ralston Legislative Champion Award from the American Addiction Recovery Association",
+        "date": "2026-12-21T14:23:24Z",
+        "url": "https://house-press.com/rep-matthew-gambill-receives-inaugural-speaker-david-ralston-legislative-champion-award-from-the-american-addiction-recovery-association/",
+        "bills": []
+      },
+      {
+        "id": 17447,
+        "title": "Rep. Mike Cameron Highlights State Surplus Investments, Tax Relief for Georgians",
+        "date": "2026-12-18T20:57:26Z",
+        "url": "https://house-press.com/rep-mike-cameron-highlights-state-surplus-investments-tax-relief-for-georgians/",
+        "bills": [
+          "HB973",
+          "HB1000",
+          "SR316",
+          "HB463"
+        ]
+      },
+      {
+        "id": 17444,
+        "title": "Rep. Lisa Campbell Congratulates Mary Miller for Receiving Yellow Rose Nikki T. Randall Servant Leader Award",
+        "date": "2026-12-18T14:07:38Z",
+        "url": "https://house-press.com/rep-lisa-campbell-congratulates-mary-miller-for-receiving-yellow-rose-nikki-t-randall-servant-leader-award/",
+        "bills": []
+      },
+      {
+        "id": 17441,
+        "title": "Rep. Robert Dawson Appointed to Georgia Commission on Civics Education",
+        "date": "2026-12-16T20:39:03Z",
+        "url": "https://house-press.com/rep-robert-dawson-appointed-to-georgia-commission-on-civics-education/",
+        "bills": [
+          "SB220"
+        ]
+      },
+      {
+        "id": 17439,
+        "title": "Rep. Floyd Griffin: Lisa Cook is a Daughter of Milledgeville and a Test of American Justice",
+        "date": "2026-12-16T15:25:26Z",
+        "url": "https://house-press.com/rep-floyd-griffin-lisa-cook-is-a-daughter-of-milledgeville-and-a-test-of-american-justice/",
+        "bills": []
+      },
+      {
+        "id": 17437,
+        "title": "Georgia Legislative Black Caucus Re-Elects Rep. Anissa Jones as Parliamentarian for the 2027-2028 Biennium",
+        "date": "2026-12-15T20:30:52Z",
+        "url": "https://house-press.com/georgia-legislative-black-caucus-re-elects-rep-anissa-jones-as-parliamentarian-for-the-2027-2028-biennium/",
+        "bills": []
+      },
+      {
+        "id": 17435,
+        "title": "Rep. Carl Gilliard to be Honored at Salute Celebration in Garden City",
+        "date": "2026-12-15T16:59:01Z",
+        "url": "https://house-press.com/rep-carl-gilliard-to-be-honored-at-salute-celebration-in-garden-city/",
+        "bills": [
+          "HB479"
+        ]
+      },
+      {
+        "id": 17433,
+        "title": "Rep. Carmen Rice Appointed by Speaker Jon Burns to Education Commission of the States",
+        "date": "2026-12-14T18:38:44Z",
+        "url": "https://house-press.com/rep-carmen-rice-appointed-by-speaker-jon-burns-to-education-commission-of-the-states/",
+        "bills": []
+      },
+      {
+        "id": 17431,
+        "title": "Gwinnett County House Legislative Delegation Elects Leadership for 2027-2028 Biennium",
+        "date": "2026-12-14T15:28:27Z",
+        "url": "https://house-press.com/gwinnett-county-house-legislative-delegation-elects-leadership-for-2027-2028-biennium/",
+        "bills": []
+      },
+      {
+        "id": 17429,
+        "title": "Chair Beth Camp Appointed by House Speaker Jon Burns to Serve on the Child Fatality Review Panel",
+        "date": "2026-12-11T21:08:24Z",
+        "url": "https://house-press.com/chair-beth-camp-appointed-by-house-speaker-jon-burns-to-serve-on-the-child-fatality-review-panel/",
+        "bills": []
+      },
+      {
+        "id": 17427,
+        "title": "Members of AAPI Caucus to Join Community Members for National Jacky Liang Day Event at State Capitol Tomorrow",
+        "date": "2026-12-11T20:20:37Z",
+        "url": "https://house-press.com/members-of-aapi-caucus-to-join-community-members-for-national-jacky-liang-day-event-at-state-capitol-tomorrow/",
+        "bills": []
+      },
+      {
+        "id": 17423,
+        "title": "Rep. Eric Bell Announces ‘Stuff the Bus’ Holiday Donation Drive and Annual ‘Still ‘N School’ Supply Distribution Event",
+        "date": "2026-12-11T19:34:59Z",
+        "url": "https://house-press.com/rep-eric-bell-announces-stuff-the-bus-holiday-donation-drive-and-annual-still-n-school-supply-distribution-event/",
+        "bills": []
+      },
+      {
+        "id": 17421,
+        "title": "Rep. Jasmine Clark to Present Carnegie Medal Award to Lilburn Resident at Parkview High School",
+        "date": "2026-12-11T16:47:07Z",
+        "url": "https://house-press.com/rep-jasmine-clark-to-present-carnegie-medal-award-to-lilburn-resident-at-parkview-high-school/",
+        "bills": []
+      },
+      {
+        "id": 17419,
+        "title": "Rep. Regina Lewis-Ward Releases Statement on ESSENCE Festival of Culture Coming to Atlanta",
+        "date": "2026-12-11T15:46:16Z",
+        "url": "https://house-press.com/rep-regina-lewis-ward-releases-statement-on-essence-festival-of-culture-coming-to-atlanta/",
+        "bills": []
+      },
+      {
+        "id": 17417,
+        "title": "Rep. James Burchett Announces $5.7 Million Infrastructure Investment for Douglas Municipal Airport",
+        "date": "2026-12-10T17:47:58Z",
+        "url": "https://house-press.com/rep-james-burchett-announces-5-7-million-infrastructure-investment-for-douglas-municipal-airport/",
+        "bills": []
+      },
+      {
+        "id": 17415,
+        "title": "Georgia’s Legislative AAPI Caucus Elects Leadership",
+        "date": "2026-12-09T19:17:06Z",
+        "url": "https://house-press.com/georgias-legislative-aapi-caucus-elects-leadership/",
+        "bills": []
+      },
+      {
+        "id": 17413,
+        "title": "Rep. Teddy Reese Named Vice Chair of the Georgia Legislative Black Caucus for the 2027-2028 Legislative Term",
+        "date": "2026-12-08T20:37:33Z",
+        "url": "https://house-press.com/rep-teddy-reese-named-vice-chair-of-the-georgia-legislative-black-caucus-for-the-2027-2028-legislative-term/",
+        "bills": []
+      },
+      {
+        "id": 17411,
+        "title": "Rep. Marvin Lim Calls for Additional Funding to Support Safety Inside and Outside Georgia Prisons",
+        "date": "2026-12-08T19:57:46Z",
+        "url": "https://house-press.com/rep-marvin-lim-calls-for-additional-funding-to-support-safety-inside-and-outside-georgia-prisons/",
+        "bills": []
+      },
+      {
+        "id": 17405,
+        "title": "Reps. Davis, Schofield and Scott Encourage Georgians to Review and Provide Input on Education Proposals for 2027–2028 Session",
+        "date": "2026-12-04T17:55:22Z",
+        "url": "https://house-press.com/reps-davis-schofield-and-scott-encourage-georgians-to-review-and-provide-input-on-education-proposals-for-2027-2028-session/",
+        "bills": []
+      },
+      {
+        "id": 17403,
+        "title": "Rep. Lynn Smith Receives 2026 Legislator of the Year Award from Georgia Agribusiness Council",
+        "date": "2026-12-04T14:09:16Z",
+        "url": "https://house-press.com/rep-lynn-smith-receives-2026-legislator-of-the-year-award-from-georgia-agribusiness-council/",
+        "bills": []
+      },
+      {
+        "id": 17399,
+        "title": "Rep. Michelle Au to Host Medicaid Expansion Legislative Town Hall in Johns Creek",
+        "date": "2026-12-01T20:37:41Z",
+        "url": "https://house-press.com/rep-michelle-au-to-host-medicaid-expansion-legislative-town-hall-in-johns-creek/",
+        "bills": []
+      },
+      {
+        "id": 17397,
+        "title": "Rep. Eric Bell Urges Justice, Transparency and Accountability in Fatal Police Shooting of 16-Year-Old Tyrie Howse",
+        "date": "2026-12-01T17:27:10Z",
+        "url": "https://house-press.com/rep-eric-bell-urges-justice-transparency-and-accountability-in-fatal-police-shooting-of-16-year-old-tyrie-howse/",
+        "bills": []
+      },
+      {
+        "id": 17395,
+        "title": "Rep. James Burchett Announces $42 Million Manufacturing Investment, 150 New Jobs in Ware County",
+        "date": "2026-12-01T16:22:31Z",
+        "url": "https://house-press.com/rep-james-burchett-announces-42-million-manufacturing-investment-150-new-jobs-in-ware-county/",
+        "bills": []
+      },
+      {
+        "id": 17393,
+        "title": "Rep. Arlene Beckles Applauds Golightly Fit’s ‘Give Back | Norcross’ Community Food and Hygiene Giveaway",
+        "date": "2026-11-24T15:40:44Z",
+        "url": "https://house-press.com/rep-arlene-beckles-applauds-golightly-fits-give-back-norcross-community-food-and-hygiene-giveaway/",
+        "bills": []
+      },
+      {
+        "id": 17389,
+        "title": "Rep. Marvin Lim Urges Incoming Administration to Prepare Georgia Workers for AI-Driven Job Changes",
+        "date": "2026-11-23T18:34:13Z",
+        "url": "https://house-press.com/rep-marvin-lim-urges-incoming-administration-to-prepare-georgia-workers-for-ai-driven-job-changes/",
+        "bills": []
+      },
+      {
+        "id": 17385,
+        "title": "Rep. Jesse Petrea Appointed by Speaker Jon Burns to Georgia Outdoor Stewardship Trust Fund",
+        "date": "2026-11-20T20:07:55Z",
+        "url": "https://house-press.com/rep-jesse-petrea-appointed-by-speaker-jon-burns-to-georgia-outdoor-stewardship-trust-fund/",
+        "bills": [
+          "HB332",
+          "HR238"
+        ]
+      },
+      {
+        "id": 17382,
+        "title": "Rep. Eric Bell Invites Georgians to Vote for Georgia’s Contemporary State Song and Attend Thanksgiving Food Distribution Event at State Capitol",
+        "date": "2026-11-20T19:54:48Z",
+        "url": "https://house-press.com/rep-eric-bell-invites-georgians-to-vote-for-georgias-contemporary-state-song-and-attend-thanksgiving-food-distribution-event-at-state-capitol/",
+        "bills": []
+      },
+      {
+        "id": 17380,
+        "title": "Rep. Robert Dawson Appointed to Serve on Martin Luther King, Jr. Advisory Council by Speaker Jon Burns",
+        "date": "2026-11-20T18:48:47Z",
+        "url": "https://house-press.com/rep-robert-dawson-appointed-to-serve-on-martin-luther-king-jr-advisory-council-by-speaker-jon-burns/",
+        "bills": []
+      },
+      {
+        "id": 17376,
+        "title": "Rep. Eric Bell, We Feed the Block to Hold Thanksgiving Food Distribution Event at State Capitol",
+        "date": "2026-11-19T17:52:52Z",
+        "url": "https://house-press.com/rep-eric-bell-we-feed-the-block-to-hold-thanksgiving-food-distribution-event-at-state-capitol/",
+        "bills": []
+      },
+      {
+        "id": 17374,
+        "title": "House Republican Caucus Elects Rep. Shaw Blackmon as Treasurer",
+        "date": "2026-11-19T14:28:10Z",
+        "url": "https://house-press.com/house-republican-caucus-elects-rep-shaw-blackmon-as-treasurer/",
+        "bills": []
+      },
+      {
+        "id": 17372,
+        "title": "Rep. Rob Leverett Elected House Minority Chief Deputy Whip",
+        "date": "2026-11-19T13:46:26Z",
+        "url": "https://house-press.com/rep-rob-leverett-elected-house-minority-chief-deputy-whip/",
+        "bills": []
+      },
+      {
+        "id": 17370,
+        "title": "Rep. Sandra Scott to Host Road Dedication for Former State Representative Darryl Jordan in Riverdale",
+        "date": "2026-11-18T21:12:14Z",
+        "url": "https://house-press.com/rep-sandra-scott-to-host-road-dedication-for-former-state-representative-darryl-jordan-in-riverdale/",
+        "bills": [
+          "HR1639"
+        ]
+      },
+      {
+        "id": 17366,
+        "title": "Reps. Sandra Scott, Viola Davis and Kim Schofield to Host Public Meeting on Education at State Capitol",
+        "date": "2026-11-18T18:35:57Z",
+        "url": "https://house-press.com/reps-sandra-scott-viola-davis-and-kim-schofield-to-host-public-meeting-on-education-at-state-capitol/",
+        "bills": []
+      },
+      {
+        "id": 17364,
+        "title": "Rep. Chas Cannon Elected House Minority Caucus Vice-Chairman",
+        "date": "2026-11-18T15:46:19Z",
+        "url": "https://house-press.com/rep-chas-cannon-elected-house-minority-caucus-vice-chairman/",
+        "bills": []
+      },
+      {
+        "id": 17362,
+        "title": "Rep. Arlene Beckles Celebrates Apenwala Hotel Supply Grand Opening in Norcross",
+        "date": "2026-11-17T16:33:40Z",
+        "url": "https://house-press.com/rep-arlene-beckles-celebrates-apenwala-hotel-supply-grand-opening-in-norcross/",
+        "bills": []
+      },
+      {
+        "id": 17358,
+        "title": "Rep. Josh Bonner Elected House Republican Caucus Chairman",
+        "date": "2026-11-16T21:29:22Z",
+        "url": "https://house-press.com/rep-josh-bonner-elected-house-republican-caucus-chairman/",
+        "bills": []
+      },
+      {
+        "id": 17354,
+        "title": "Rep. Teddy Reese to Present Proclamation to Boys and Girls Club Member of the Year at Fox Elementary School",
+        "date": "2026-11-16T21:18:01Z",
+        "url": "https://house-press.com/rep-teddy-reese-to-present-proclamation-to-boys-and-girls-club-member-of-the-year-at-fox-elementary-school/",
+        "bills": []
+      },
+      {
+        "id": 17355,
+        "title": "Rep. Marvin Lim Calls for Better Recognition of Family Caregivers Under Georgia Medicaid",
+        "date": "2026-11-16T21:15:58Z",
+        "url": "https://house-press.com/rep-marvin-lim-calls-for-better-recognition-of-family-caregivers-under-georgia-medicaid/",
+        "bills": []
+      }
+    ]
+  },
+  "senate": {
+    "checked": "2027-01-02T11:09:04.964Z",
+    "available": false,
+    "records": [
+      {
+        "id": 342636,
+        "title": "Sen. Carden Summers Applauds $2 Million Investment Supporting Workforce Housing in Tift County",
+        "date": "2026-12-30T17:27:20Z",
+        "url": "https://senatepress.net/sen-carden-summers-applauds-2-million-investment-supporting-workforce-housing-in-tift-county.html",
+        "bills": []
+      },
+      {
+        "id": 342634,
+        "title": "President Pro Tempore Larry Walker III Celebrates $2.5 Million Investment in Workforce Housing in Laurens County",
+        "date": "2026-12-30T16:13:36Z",
+        "url": "https://senatepress.net/president-pro-tempore-larry-walker-iii-celebrates-2-5-million-investment-in-workforce-housing-in-laurens-county.html",
+        "bills": []
+      },
+      {
+        "id": 342630,
+        "title": "Joint Election Equipment Specifications and Standards Committee Adopts Final Committee Report",
+        "date": "2026-12-23T19:08:42Z",
+        "url": "https://senatepress.net/joint-election-equipment-specifications-and-standards-committee-adopts-final-committee-report.html",
+        "bills": [
+          "SB3EX"
+        ]
+      },
+      {
+        "id": 342628,
+        "title": "Joint Election Equipment Specifications and Standards Committee to Hold Final Meeting",
+        "date": "2026-12-22T21:50:04Z",
+        "url": "https://senatepress.net/joint-election-equipment-specifications-and-standards-committee-to-hold-final-meeting.html",
+        "bills": [
+          "SR3EX"
+        ]
+      },
+      {
+        "id": 342626,
+        "title": "Sen. Adrienne White Carden Announces Nonprofit Policy Agenda for the 2027-2028 Legislative Biennium",
+        "date": "2026-12-21T18:50:17Z",
+        "url": "https://senatepress.net/sen-adrienne-white-carden-announces-nonprofit-policy-agenda-for-the-2027-2028-legislative-biennium.html",
+        "bills": []
+      },
+      {
+        "id": 342622,
+        "title": "Senate President Pro Tempore Larry Walker III Welcomes Board Approval of Audi’s $4 Billion Investment in Middle Georgia",
+        "date": "2026-12-18T16:42:05Z",
+        "url": "https://senatepress.net/senate-president-pro-tempore-larry-walker-iii-welcomes-board-approval-of-audis-4-billion-investment-in-middle-georgia.html",
+        "bills": []
+      },
+      {
+        "id": 342620,
+        "title": "Majority Leader Jason Anavitarte Congratulates Cedartown Development Authority on $1.5 Million in Economic Development Funding",
+        "date": "2026-12-17T21:34:23Z",
+        "url": "https://senatepress.net/majority-leader-jason-anavitarte-congratulates-cedartown-development-authority-on-1-5-million-in-economic-development-funding.html",
+        "bills": []
+      },
+      {
+        "id": 342617,
+        "title": "Sen. Billy Hickman to Give Remarks at Georgia Literacy Night",
+        "date": "2026-12-16T18:22:17Z",
+        "url": "https://senatepress.net/sen-billy-hickman-to-give-remarks-at-georgia-literacy-night.html",
+        "bills": []
+      },
+      {
+        "id": 342615,
+        "title": "Senate Committee on Urban Affairs to Host Final Community Forum at Lionsgate Studios",
+        "date": "2026-12-14T19:53:00Z",
+        "url": "https://senatepress.net/senate-committee-on-urban-affairs-to-host-final-community-forum-at-lionsgate-studios.html",
+        "bills": []
+      },
+      {
+        "id": 342613,
+        "title": "President Pro Tempore Larry Walker III Applauds $3.8 Million Transportation Investment in Wilcox County",
+        "date": "2026-12-11T19:54:43Z",
+        "url": "https://senatepress.net/president-pro-tempore-larry-walker-iii-applauds-3-8-million-transportation-investment-in-wilcox-county.html",
+        "bills": []
+      },
+      {
+        "id": 342609,
+        "title": "Sen. Jason Anavitarte Welcomes New Senate Republican Caucus Communications Director",
+        "date": "2026-12-09T16:00:51Z",
+        "url": "https://senatepress.net/sen-jason-anavitarte-welcomes-new-senate-republican-caucus-communications-director.html",
+        "bills": []
+      },
+      {
+        "id": 342605,
+        "title": "Senate Study Committee on Adoption and Permanency Affordability Passes Final Committee Report",
+        "date": "2026-12-02T18:30:12Z",
+        "url": "https://senatepress.net/senate-study-committee-on-adoption-and-permanency-affordability-passes-final-committee-report.html",
+        "bills": [
+          "SR771"
+        ]
+      },
+      {
+        "id": 342601,
+        "title": "Sen. Billy Hickman, Georgia Council on Literacy Concludes Work Ahead of December 31 Sunset",
+        "date": "2026-11-24T15:19:13Z",
+        "url": "https://senatepress.net/sen-billy-hickman-georgia-council-on-literacy-concludes-work-ahead-of-december-31-sunset.html",
+        "bills": [
+          "SB211"
+        ]
+      },
+      {
+        "id": 342598,
+        "title": "Sen. Nikki Merritt Emphasizes Collaboration with Incoming Gov. Keisha Lance Bottoms, Reaffirms Commitment to Georgia Families",
+        "date": "2026-11-23T16:30:16Z",
+        "url": "https://senatepress.net/sen-nikki-merritt-emphasizes-collaboration-with-incoming-gov-keisha-lance-bottoms-reaffirms-commitment-to-georgia-families.html",
+        "bills": []
+      },
+      {
+        "id": 342596,
+        "title": "Sen. Gail Davenport to Participate in Annual Thanksgiving Giveaway to Support Local Families",
+        "date": "2026-11-23T16:27:43Z",
+        "url": "https://senatepress.net/sen-gail-davenport-to-participate-in-annual-thanksgiving-giveaway-to-support-local-families.html",
+        "bills": []
+      },
+      {
+        "id": 342594,
+        "title": "GUEST EDITORIAL: Hatchett: Looking Ahead to a New Year Under the Gold Dome",
+        "date": "2026-11-23T16:26:01Z",
+        "url": "https://senatepress.net/guest-editorial-hatchett-looking-ahead-to-a-new-year-under-the-gold-dome.html",
+        "bills": []
+      },
+      {
+        "id": 342592,
+        "title": "Joint Study Committee on Evaluating Escalating Costs in Georgia’s Foster Care System Adopts Final Committee Report",
+        "date": "2026-11-23T16:16:08Z",
+        "url": "https://senatepress.net/joint-study-committee-on-evaluating-escalating-costs-in-georgias-foster-care-system-adopts-final-committee-report.html",
+        "bills": [
+          "SR622"
+        ]
+      },
+      {
+        "id": 342590,
+        "title": "Senate Committee on Urban Affairs to Host Community Forum at University of Georgia",
+        "date": "2026-11-23T16:14:37Z",
+        "url": "https://senatepress.net/senate-committee-on-urban-affairs-to-host-community-forum-at-university-of-georgia.html",
+        "bills": []
+      },
+      {
+        "id": 342588,
+        "title": "Georgia Senate Minority Democratic Caucus Elects Leadership for 2027-2028 Biennium",
+        "date": "2026-11-23T16:11:56Z",
+        "url": "https://senatepress.net/georgia-senate-minority-democratic-caucus-elects-leadership-for-2027-2028-biennium.html",
+        "bills": []
+      },
+      {
+        "id": 342586,
+        "title": "Joint Study Committee on Evaluating Escalating Costs in Georgia’s Foster Care System to Hold Final Meeting",
+        "date": "2026-11-23T16:10:21Z",
+        "url": "https://senatepress.net/joint-study-committee-on-evaluating-escalating-costs-in-georgias-foster-care-system-to-hold-final-meeting.html",
+        "bills": [
+          "SR622"
+        ]
+      },
+      {
+        "id": 342584,
+        "title": "Sen. Jason Anavitarte Congratulates Dallas, Rockmart and Cedartown on State Arts Grant Awards",
+        "date": "2026-11-23T16:08:55Z",
+        "url": "https://senatepress.net/sen-jason-anavitarte-congratulates-dallas-rockmart-and-cedartown-on-state-arts-grant-awards.html",
+        "bills": []
+      },
+      {
+        "id": 342582,
+        "title": "Joint Study Committee on Generational Sustainability of Family Farms to Hold Fourth Meeting",
+        "date": "2026-11-23T16:05:46Z",
+        "url": "https://senatepress.net/joint-study-committee-on-generational-sustainability-of-family-farms-to-hold-fourth-meeting.html",
+        "bills": [
+          "HR1416"
+        ]
+      },
+      {
+        "id": 342580,
+        "title": "Senate Minority Leader Harold Jones II to Serve as Honorary Co-Chair of Governor-Elect Keisha Lance Bottoms’ Transition Team",
+        "date": "2026-11-23T15:10:30Z",
+        "url": "https://senatepress.net/senate-minority-leader-harold-jones-ii-to-serve-as-honorary-co-chair-of-governor-elect-keisha-lance-bottoms-transition-team.html",
+        "bills": []
+      },
+      {
+        "id": 342578,
+        "title": "Sen. Kenya Wicks Announces Nomination to Serve on National Conference of State Legislatures’ Women’s Legislative Network",
+        "date": "2026-11-23T14:45:12Z",
+        "url": "https://senatepress.net/sen-kenya-wicks-announces-nomination-to-serve-on-national-conference-of-state-legislatures-womens-legislative-network.html",
+        "bills": []
+      },
+      {
+        "id": 342569,
+        "title": "Georgia Senate Republican Caucus Elects Leadership for 2027–2028 Biennium",
+        "date": "2026-11-09T22:44:10Z",
+        "url": "https://senatepress.net/georgia-senate-republican-caucus-elects-leadership-for-2027-2028-biennium.html",
+        "bills": []
+      },
+      {
+        "id": 342567,
+        "title": "Sen. Derek Mallow and Rep. Anne Allen Westbrook Issue Statement Regarding Federal Election Monitoring in Chatham County",
+        "date": "2026-11-03T16:44:30Z",
+        "url": "https://senatepress.net/sen-derek-mallow-and-rep-anne-allen-westbrook-issue-statement-regarding-federal-election-monitoring-in-chatham-county.html",
+        "bills": []
+      },
+      {
+        "id": 342565,
+        "title": "Sen. Freddie Powell Sims Issues Statement Applauding Phoebe Putney Memorial Hospital’s Level II Trauma Center Verification",
+        "date": "2026-11-02T15:38:42Z",
+        "url": "https://senatepress.net/sen-freddie-powell-sims-issues-statement-applauding-phoebe-putney-memorial-hospitals-level-ii-trauma-center-verification.html",
+        "bills": []
+      },
+      {
+        "id": 342562,
+        "title": "Walker: Standing with Georgia Farmers Through Every Season",
+        "date": "2026-10-28T20:56:49Z",
+        "url": "https://senatepress.net/walker-standing-with-georgia-farmers-through-every-season.html",
+        "bills": []
+      },
+      {
+        "id": 342560,
+        "title": "Anavitarte: Georgia’s Family Farms Are on the Ballot",
+        "date": "2026-10-28T20:34:16Z",
+        "url": "https://senatepress.net/anavitarte-georgias-family-farms-are-on-the-ballot.html",
+        "bills": [
+          "HB90"
+        ]
+      },
+      {
+        "id": 342558,
+        "title": "Senate Study Committee on Adoption and Permanency Affordability to Hold Fourth Meeting",
+        "date": "2026-10-27T18:22:38Z",
+        "url": "https://senatepress.net/senate-study-committee-on-adoption-and-permanency-affordability-to-hold-fourth-meeting.html",
+        "bills": [
+          "SR771"
+        ]
+      },
+      {
+        "id": 342556,
+        "title": "President Pro Tempore Larry Walker III Celebrates Audi’s Historic $4 Billion Investment in Middle Georgia",
+        "date": "2026-10-26T13:47:54Z",
+        "url": "https://senatepress.net/president-pro-tempore-larry-walker-iii-celebrates-audis-historic-4-billion-investment-in-middle-georgia.html",
+        "bills": []
+      },
+      {
+        "id": 342554,
+        "title": "Sen. Kenya Wicks Announces Nomination to Serve on National Military and Veterans Affairs Task Force",
+        "date": "2026-10-26T13:30:51Z",
+        "url": "https://senatepress.net/sen-kenya-wicks-announces-nomination-to-serve-on-national-military-and-veterans-affairs-task-force.html",
+        "bills": []
+      },
+      {
+        "id": 342552,
+        "title": "Sen. Chuck Payne Announces Nomination to Serve on National Military and Veterans Affairs Task Force",
+        "date": "2026-10-26T13:15:02Z",
+        "url": "https://senatepress.net/sen-chuck-payne-announces-nomination-to-serve-on-national-military-and-veterans-affairs-task-force.html",
+        "bills": []
+      },
+      {
+        "id": 342550,
+        "title": "Sen. Billy Hickman Recognized with 2026 Torchbearer for Education Award",
+        "date": "2026-10-22T19:41:53Z",
+        "url": "https://senatepress.net/sen-billy-hickman-recognized-with-2026-torchbearer-for-education-award.html",
+        "bills": [
+          "SB150",
+          "SR237"
+        ]
+      },
+      {
+        "id": 342548,
+        "title": "Georgia Lawmakers Issue Statement Urging Governor to Bring National Guard Home Before the Holidays",
+        "date": "2026-10-21T19:51:46Z",
+        "url": "https://senatepress.net/georgia-lawmakers-issue-statement-urging-governor-to-bring-national-guard-home-before-the-holidays.html",
+        "bills": []
+      },
+      {
+        "id": 342545,
+        "title": "Senate Committee on Urban Affairs to Host Community Forum at Savannah Technical College",
+        "date": "2026-10-21T19:11:30Z",
+        "url": "https://senatepress.net/senate-committee-on-urban-affairs-to-host-community-forum-at-savannah-technical-college.html",
+        "bills": []
+      },
+      {
+        "id": 342543,
+        "title": "Sen. Brian Strickland to Hold Press Conference on State Medicaid Cuts to Applied Behavior Analysis Therapy for Foster Children",
+        "date": "2026-10-21T18:45:20Z",
+        "url": "https://senatepress.net/sen-brian-strickland-to-hold-press-conference-on-state-medicaid-cuts-to-applied-behavior-analysis-therapy-for-foster-children.html",
+        "bills": []
+      },
+      {
+        "id": 342541,
+        "title": "Senate Study Committee on Adoption and Permanency Affordability to Hold Third Meeting",
+        "date": "2026-10-21T14:04:35Z",
+        "url": "https://senatepress.net/senate-study-committee-on-adoption-and-permanency-affordability-to-hold-third-meeting.html",
+        "bills": [
+          "SR771"
+        ]
+      },
+      {
+        "id": 342537,
+        "title": "Joint Study Committee on Generational Sustainability of Family Farms to Hold Third Meeting",
+        "date": "2026-10-19T15:29:21Z",
+        "url": "https://senatepress.net/joint-study-committee-on-generational-sustainability-of-family-farms-to-hold-third-meeting.html",
+        "bills": [
+          "HR1416"
+        ]
+      },
+      {
+        "id": 342534,
+        "title": "Joint Study Committee on Evaluating Escalating Costs in Georgia’s Foster Care System to Hold Third Meeting",
+        "date": "2026-10-19T15:26:55Z",
+        "url": "https://senatepress.net/joint-study-committee-on-evaluating-escalating-costs-in-georgias-foster-care-system-to-hold-third-meeting.html",
+        "bills": [
+          "SR622"
+        ]
+      },
+      {
+        "id": 342532,
+        "title": "Sen. Blake Tillery Commends Groundbreaking of New Forensic Restoration Facility in Augusta",
+        "date": "2026-10-14T18:51:30Z",
+        "url": "https://senatepress.net/sen-blake-tillery-commends-groundbreaking-of-new-forensic-restoration-facility-in-augusta.html",
+        "bills": []
+      },
+      {
+        "id": 342530,
+        "title": "Joint Election Equipment Specifications and Standards Committee to Hold Fifth Meeting",
+        "date": "2026-10-13T16:50:04Z",
+        "url": "https://senatepress.net/joint-election-equipment-specifications-and-standards-committee-to-hold-fifth-meeting.html",
+        "bills": [
+          "SR3EX"
+        ]
+      },
+      {
+        "id": 342526,
+        "title": "Senate Committee on Urban Affairs to Review the Impact of Artificial Intelligence in Georgia",
+        "date": "2026-10-05T19:47:12Z",
+        "url": "https://senatepress.net/senate-committee-on-urban-affairs-to-review-the-impact-of-artificial-intelligence-in-georgia.html",
+        "bills": []
+      },
+      {
+        "id": 342523,
+        "title": "GUEST EDITORIAL: Walker: Protecting Childhood in the Age of AI",
+        "date": "2026-09-28T17:33:40Z",
+        "url": "https://senatepress.net/guest-editorial-walker-protecting-childhood-in-the-age-of-ai.html",
+        "bills": [
+          "SB540"
+        ]
+      },
+      {
+        "id": 342520,
+        "title": "Joint Election Equipment Specifications and Standards Committee to Hold Fourth Meeting",
+        "date": "2026-09-24T16:32:52Z",
+        "url": "https://senatepress.net/joint-election-equipment-specifications-and-standards-committee-to-hold-fourth-meeting.html",
+        "bills": [
+          "SR3EX"
+        ]
+      },
+      {
+        "id": 342518,
+        "title": "President Pro Tempore Larry Walker, Rep. Danny Mathis Celebrate $600,000 State Investment in Cochran Airport",
+        "date": "2026-09-23T15:07:33Z",
+        "url": "https://senatepress.net/president-pro-tempore-larry-walker-rep-danny-mathis-celebrate-600000-state-investment-in-cochran-airport.html",
+        "bills": []
+      },
+      {
+        "id": 342516,
+        "title": "Sen. Kenya Wicks to Attend Breaking the Cycle: From Justice to Opportunity Conversation",
+        "date": "2026-09-22T21:05:16Z",
+        "url": "https://senatepress.net/sen-kenya-wicks-to-attend-breaking-the-cycle-from-justice-to-opportunity-conversation.html",
+        "bills": []
+      },
+      {
+        "id": 342513,
+        "title": "Senate Study Committee on Adoption and Permanency Affordability to Hold Second Hearing",
+        "date": "2026-09-22T16:46:07Z",
+        "url": "https://senatepress.net/senate-study-committee-on-adoption-and-permanency-affordability-to-hold-second-hearing.html",
+        "bills": [
+          "SR771"
+        ]
+      },
+      {
+        "id": 342509,
+        "title": "Joint Study Committee on Generational Sustainability of Family Farms to Hold Second Meeting",
+        "date": "2026-09-21T15:01:38Z",
+        "url": "https://senatepress.net/joint-study-committee-on-generational-sustainability-of-family-farms-to-hold-second-meeting.html",
+        "bills": [
+          "HR1416"
+        ]
+      },
+      {
+        "id": 342504,
+        "title": "Joint Election Equipment Specifications and Standards Committee to Hold Third Meeting",
+        "date": "2026-09-15T18:48:42Z",
+        "url": "https://senatepress.net/joint-election-equipment-specifications-and-standards-committee-to-hold-third-meeting.html",
+        "bills": [
+          "SR3EX"
+        ]
+      }
+    ]
+  }
+}

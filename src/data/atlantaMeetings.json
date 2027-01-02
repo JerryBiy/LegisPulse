@@ -1,0 +1,459 @@
+{
+  "upcoming": {
+    "checked": "2027-01-02T11:09:05.588Z",
+    "available": false,
+    "records": [
+      {
+        "id": "2027-01-04/atlanta-committee-on-council",
+        "title": "Atlanta City Council Committee on Council",
+        "date": "2027-01-04",
+        "time": "11:30 AM",
+        "links": {
+          "agenda": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=14&ID=3984&Inline=True"
+        }
+      }
+    ]
+  },
+  "recent": {
+    "checked": "2027-01-02T11:09:05.603Z",
+    "available": false,
+    "records": [
+      {
+        "id": "2026-12-16/atlanta-finance-executive-committee",
+        "title": "Atlanta City Council Finance/Executive Committee",
+        "date": "2026-12-16",
+        "time": "1:30 PM",
+        "links": {
+          "minutes": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=15&ID=4195&Inline=True",
+          "video": "https://atlantacityga.iqm2.com/Citizens/SplitView.aspx?Mode=Video&MeetingID=4302",
+          "agenda": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=14&ID=3978&Inline=True",
+          "packet": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=12&ID=4195&Inline=True"
+        }
+      },
+      {
+        "id": "2026-12-16/atlanta-transportation-committee",
+        "title": "Atlanta City Council Transportation Committee",
+        "date": "2026-12-16",
+        "time": "10:00 AM",
+        "links": {
+          "minutes": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=15&ID=4194&Inline=True",
+          "video": "https://atlantacityga.iqm2.com/Citizens/SplitView.aspx?Mode=Video&MeetingID=4434",
+          "agenda": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=14&ID=3981&Inline=True",
+          "packet": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=12&ID=4194&Inline=True"
+        }
+      },
+      {
+        "id": "2026-12-15/atlanta-community-development-human-services-committee",
+        "title": "Atlanta City Council Community Development/Human Services Committee",
+        "date": "2026-12-15",
+        "time": "1:30 PM",
+        "links": {
+          "minutes": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=15&ID=4193&Inline=True",
+          "video": "https://atlantacityga.iqm2.com/Citizens/SplitView.aspx?Mode=Video&MeetingID=4341",
+          "agenda": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=14&ID=3982&Inline=True",
+          "packet": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=12&ID=4193&Inline=True"
+        }
+      },
+      {
+        "id": "2026-12-14/atlanta-public-safety-and-legal-administration-committee",
+        "title": "Atlanta City Council Public Safety & Legal Administration Committee",
+        "date": "2026-12-14",
+        "time": "1:00 PM",
+        "links": {
+          "minutes": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=15&ID=4192&Inline=True",
+          "video": "https://atlantacityga.iqm2.com/Citizens/SplitView.aspx?Mode=Video&MeetingID=4351",
+          "agenda": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=14&ID=3980&Inline=True",
+          "packet": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=12&ID=4192&Inline=True"
+        }
+      },
+      {
+        "id": "2026-12-14/atlanta-zoning-committee",
+        "title": "Atlanta City Council Zoning Committee",
+        "date": "2026-12-14",
+        "time": "11:00 AM",
+        "links": {
+          "minutes": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=15&ID=4191&Inline=True",
+          "video": "https://atlantacityga.iqm2.com/Citizens/SplitView.aspx?Mode=Video&MeetingID=4280",
+          "agenda": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=14&ID=3977&Inline=True",
+          "packet": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=12&ID=4191&Inline=True"
+        }
+      },
+      {
+        "id": "2026-12-07/atlanta-city-council",
+        "title": "Atlanta City Council",
+        "date": "2026-12-07",
+        "time": "1:00 PM",
+        "links": {
+          "minutes": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=15&ID=4184&Inline=True",
+          "agenda": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=14&ID=3975&Inline=True",
+          "packet": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=12&ID=4184&Inline=True"
+        }
+      },
+      {
+        "id": "2026-12-07/atlanta-committee-on-council",
+        "title": "Atlanta City Council Committee on Council",
+        "date": "2026-12-07",
+        "time": "11:30 AM",
+        "links": {
+          "minutes": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=15&ID=4183&Inline=True",
+          "video": "https://atlantacityga.iqm2.com/Citizens/SplitView.aspx?Mode=Video&MeetingID=4407",
+          "agenda": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=14&ID=3976&Inline=True",
+          "packet": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=12&ID=4183&Inline=True"
+        }
+      },
+      {
+        "id": "2026-11-24/atlanta-city-utilities-committee",
+        "title": "Atlanta City Council City Utilities Committee",
+        "date": "2026-11-24",
+        "time": "10:00 AM",
+        "links": {
+          "minutes": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=15&ID=4181&Inline=True",
+          "video": "https://atlantacityga.iqm2.com/Citizens/SplitView.aspx?Mode=Video&MeetingID=4363",
+          "packet": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=12&ID=4181&Inline=True"
+        }
+      },
+      {
+        "id": "2026-11-24/atlanta-community-development-human-services-committee",
+        "title": "Atlanta City Council Community Development/Human Services Committee",
+        "date": "2026-11-24",
+        "time": "11:30 AM",
+        "links": {
+          "minutes": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=15&ID=4180&Inline=True",
+          "video": "https://atlantacityga.iqm2.com/Citizens/SplitView.aspx?Mode=Video&MeetingID=4340",
+          "packet": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=12&ID=4180&Inline=True"
+        }
+      },
+      {
+        "id": "2026-11-24/atlanta-finance-executive-committee",
+        "title": "Atlanta City Council Finance/Executive Committee",
+        "date": "2026-11-24",
+        "time": "1:30 PM",
+        "links": {
+          "minutes": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=15&ID=4182&Inline=True",
+          "video": "https://atlantacityga.iqm2.com/Citizens/SplitView.aspx?Mode=Video&MeetingID=4301",
+          "packet": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=12&ID=4182&Inline=True"
+        }
+      },
+      {
+        "id": "2026-11-23/atlanta-public-safety-and-legal-administration-committee",
+        "title": "Atlanta City Council Public Safety & Legal Administration Committee",
+        "date": "2026-11-23",
+        "time": "2:00 PM",
+        "links": {
+          "minutes": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=15&ID=4178&Inline=True",
+          "video": "https://atlantacityga.iqm2.com/Citizens/SplitView.aspx?Mode=Video&MeetingID=4350",
+          "packet": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=12&ID=4178&Inline=True"
+        }
+      },
+      {
+        "id": "2026-11-23/atlanta-transportation-committee",
+        "title": "Atlanta City Council Transportation Committee",
+        "date": "2026-11-23",
+        "time": "11:00 AM",
+        "links": {
+          "minutes": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=15&ID=4179&Inline=True",
+          "video": "https://atlantacityga.iqm2.com/Citizens/SplitView.aspx?Mode=Video&MeetingID=4433",
+          "packet": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=12&ID=4179&Inline=True"
+        }
+      },
+      {
+        "id": "2026-11-23/atlanta-zoning-committee",
+        "title": "Atlanta City Council Zoning Committee",
+        "date": "2026-11-23",
+        "time": "10:00 AM",
+        "links": {
+          "minutes": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=15&ID=4177&Inline=True",
+          "video": "https://atlantacityga.iqm2.com/Citizens/SplitView.aspx?Mode=Video&MeetingID=4279",
+          "packet": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=12&ID=4177&Inline=True"
+        }
+      },
+      {
+        "id": "2026-11-16/atlanta-city-council",
+        "title": "Atlanta City Council",
+        "date": "2026-11-16",
+        "time": "1:00 PM",
+        "links": {
+          "minutes": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=15&ID=4175&Inline=True",
+          "packet": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=12&ID=4175&Inline=True"
+        }
+      },
+      {
+        "id": "2026-11-16/atlanta-committee-on-council",
+        "title": "Atlanta City Council Committee on Council",
+        "date": "2026-11-16",
+        "time": "11:30 AM",
+        "links": {
+          "minutes": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=15&ID=4174&Inline=True",
+          "video": "https://atlantacityga.iqm2.com/Citizens/SplitView.aspx?Mode=Video&MeetingID=4406",
+          "packet": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=12&ID=4174&Inline=True"
+        }
+      },
+      {
+        "id": "2026-11-10/atlanta-city-utilities-committee",
+        "title": "Atlanta City Council City Utilities Committee",
+        "date": "2026-11-10",
+        "time": "10:00 AM",
+        "links": {
+          "minutes": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=15&ID=4172&Inline=True",
+          "video": "https://atlantacityga.iqm2.com/Citizens/SplitView.aspx?Mode=Video&MeetingID=4362",
+          "packet": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=12&ID=4172&Inline=True"
+        }
+      },
+      {
+        "id": "2026-11-10/atlanta-community-development-human-services-committee",
+        "title": "Atlanta City Council Community Development/Human Services Committee",
+        "date": "2026-11-10",
+        "time": "12:00 PM",
+        "links": {
+          "video": "https://atlantacityga.iqm2.com/Citizens/SplitView.aspx?Mode=Video&MeetingID=4339"
+        }
+      },
+      {
+        "id": "2026-11-10/atlanta-finance-executive-committee",
+        "title": "Atlanta City Council Finance/Executive Committee",
+        "date": "2026-11-10",
+        "time": "2:30 PM",
+        "links": {
+          "minutes": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=15&ID=4173&Inline=True",
+          "video": "https://atlantacityga.iqm2.com/Citizens/SplitView.aspx?Mode=Video&MeetingID=4300",
+          "packet": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=12&ID=4173&Inline=True"
+        }
+      },
+      {
+        "id": "2026-11-09/atlanta-public-safety-and-legal-administration-committee",
+        "title": "Atlanta City Council Public Safety & Legal Administration Committee",
+        "date": "2026-11-09",
+        "time": "1:00 PM",
+        "links": {
+          "minutes": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=15&ID=4170&Inline=True",
+          "video": "https://atlantacityga.iqm2.com/Citizens/SplitView.aspx?Mode=Video&MeetingID=4349",
+          "packet": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=12&ID=4170&Inline=True"
+        }
+      },
+      {
+        "id": "2026-11-09/atlanta-transportation-committee",
+        "title": "Atlanta City Council Transportation Committee",
+        "date": "2026-11-09",
+        "time": "10:00 AM",
+        "links": {
+          "minutes": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=15&ID=4169&Inline=True",
+          "video": "https://atlantacityga.iqm2.com/Citizens/SplitView.aspx?Mode=Video&MeetingID=4435",
+          "packet": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=12&ID=4169&Inline=True"
+        }
+      },
+      {
+        "id": "2026-11-02/atlanta-city-council",
+        "title": "Atlanta City Council",
+        "date": "2026-11-02",
+        "time": "1:00 PM",
+        "links": {
+          "minutes": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=15&ID=4157&Inline=True",
+          "packet": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=12&ID=4157&Inline=True"
+        }
+      },
+      {
+        "id": "2026-11-02/atlanta-committee-on-council",
+        "title": "Atlanta City Council Committee on Council",
+        "date": "2026-11-02",
+        "time": "11:30 AM",
+        "links": {
+          "minutes": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=15&ID=4156&Inline=True",
+          "packet": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=12&ID=4156&Inline=True"
+        }
+      },
+      {
+        "id": "2026-10-28/atlanta-finance-executive-committee",
+        "title": "Atlanta City Council Finance/Executive Committee",
+        "date": "2026-10-28",
+        "time": "1:30 PM",
+        "links": {
+          "minutes": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=15&ID=4155&Inline=True",
+          "video": "https://atlantacityga.iqm2.com/Citizens/SplitView.aspx?Mode=Video&MeetingID=4299",
+          "packet": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=12&ID=4155&Inline=True"
+        }
+      },
+      {
+        "id": "2026-10-28/atlanta-transportation-committee",
+        "title": "Atlanta City Council Transportation Committee",
+        "date": "2026-10-28",
+        "time": "10:00 AM",
+        "links": {
+          "minutes": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=15&ID=4154&Inline=True",
+          "video": "https://atlantacityga.iqm2.com/Citizens/SplitView.aspx?Mode=Video&MeetingID=4382",
+          "packet": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=12&ID=4154&Inline=True"
+        }
+      },
+      {
+        "id": "2026-10-27/atlanta-city-utilities-committee",
+        "title": "Atlanta City Council City Utilities Committee",
+        "date": "2026-10-27",
+        "time": "10:00 AM",
+        "links": {
+          "minutes": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=15&ID=4153&Inline=True",
+          "video": "https://atlantacityga.iqm2.com/Citizens/SplitView.aspx?Mode=Video&MeetingID=4361",
+          "packet": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=12&ID=4153&Inline=True"
+        }
+      },
+      {
+        "id": "2026-10-27/atlanta-community-development-human-services-committee",
+        "title": "Atlanta City Council Community Development/Human Services Committee",
+        "date": "2026-10-27",
+        "time": "1:30 PM",
+        "links": {
+          "minutes": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=15&ID=4152&Inline=True",
+          "video": "https://atlantacityga.iqm2.com/Citizens/SplitView.aspx?Mode=Video&MeetingID=4338",
+          "packet": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=12&ID=4152&Inline=True"
+        }
+      },
+      {
+        "id": "2026-10-26/atlanta-public-safety-and-legal-administration-committee",
+        "title": "Atlanta City Council Public Safety & Legal Administration Committee",
+        "date": "2026-10-26",
+        "time": "1:00 PM",
+        "links": {
+          "minutes": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=15&ID=4150&Inline=True",
+          "packet": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=12&ID=4150&Inline=True"
+        }
+      },
+      {
+        "id": "2026-10-26/atlanta-zoning-committee",
+        "title": "Atlanta City Council Zoning Committee",
+        "date": "2026-10-26",
+        "time": "11:00 AM",
+        "links": {
+          "minutes": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=15&ID=4151&Inline=True",
+          "video": "https://atlantacityga.iqm2.com/Citizens/SplitView.aspx?Mode=Video&MeetingID=4276",
+          "packet": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=12&ID=4151&Inline=True"
+        }
+      },
+      {
+        "id": "2026-10-19/atlanta-city-council",
+        "title": "Atlanta City Council",
+        "date": "2026-10-19",
+        "time": "1:00 PM",
+        "links": {
+          "minutes": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=15&ID=4149&Inline=True",
+          "video": "https://atlantacityga.iqm2.com/Citizens/SplitView.aspx?Mode=Video&MeetingID=4419",
+          "packet": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=12&ID=4149&Inline=True"
+        }
+      },
+      {
+        "id": "2026-10-19/atlanta-committee-on-council",
+        "title": "Atlanta City Council Committee on Council",
+        "date": "2026-10-19",
+        "time": "11:30 AM",
+        "links": {
+          "minutes": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=15&ID=4148&Inline=True",
+          "video": "https://atlantacityga.iqm2.com/Citizens/SplitView.aspx?Mode=Video&MeetingID=4404",
+          "packet": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=12&ID=4148&Inline=True"
+        }
+      },
+      {
+        "id": "2026-10-14/atlanta-finance-executive-committee",
+        "title": "Atlanta City Council Finance/Executive Committee",
+        "date": "2026-10-14",
+        "time": "1:30 PM",
+        "links": {
+          "minutes": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=15&ID=4147&Inline=True",
+          "video": "https://atlantacityga.iqm2.com/Citizens/SplitView.aspx?Mode=Video&MeetingID=4298",
+          "packet": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=12&ID=4147&Inline=True"
+        }
+      },
+      {
+        "id": "2026-10-14/atlanta-transportation-committee",
+        "title": "Atlanta City Council Transportation Committee",
+        "date": "2026-10-14",
+        "time": "10:00 AM",
+        "links": {
+          "minutes": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=15&ID=4146&Inline=True",
+          "video": "https://atlantacityga.iqm2.com/Citizens/SplitView.aspx?Mode=Video&MeetingID=4381",
+          "packet": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=12&ID=4146&Inline=True"
+        }
+      },
+      {
+        "id": "2026-10-13/atlanta-city-utilities-committee",
+        "title": "Atlanta City Council City Utilities Committee",
+        "date": "2026-10-13",
+        "time": "10:00 AM",
+        "links": {
+          "minutes": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=15&ID=4145&Inline=True",
+          "video": "https://atlantacityga.iqm2.com/Citizens/SplitView.aspx?Mode=Video&MeetingID=4360",
+          "packet": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=12&ID=4145&Inline=True"
+        }
+      },
+      {
+        "id": "2026-10-13/atlanta-community-development-human-services-committee",
+        "title": "Atlanta City Council Community Development/Human Services Committee",
+        "date": "2026-10-13",
+        "time": "1:30 PM",
+        "links": {
+          "minutes": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=15&ID=4144&Inline=True",
+          "video": "https://atlantacityga.iqm2.com/Citizens/SplitView.aspx?Mode=Video&MeetingID=4337",
+          "packet": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=12&ID=4144&Inline=True"
+        }
+      },
+      {
+        "id": "2026-10-12/atlanta-public-safety-and-legal-administration-committee",
+        "title": "Atlanta City Council Public Safety & Legal Administration Committee",
+        "date": "2026-10-12",
+        "time": "1:00 PM",
+        "links": {
+          "video": "https://atlantacityga.iqm2.com/Citizens/SplitView.aspx?Mode=Video&MeetingID=4347"
+        }
+      },
+      {
+        "id": "2026-10-12/atlanta-zoning-committee",
+        "title": "Atlanta City Council Zoning Committee",
+        "date": "2026-10-12",
+        "time": "11:00 AM",
+        "links": {
+          "minutes": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=15&ID=4143&Inline=True",
+          "video": "https://atlantacityga.iqm2.com/Citizens/SplitView.aspx?Mode=Video&MeetingID=4277",
+          "packet": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=12&ID=4143&Inline=True"
+        }
+      },
+      {
+        "id": "2026-10-05/atlanta-city-council",
+        "title": "Atlanta City Council",
+        "date": "2026-10-05",
+        "time": "1:00 PM",
+        "links": {
+          "minutes": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=15&ID=4140&Inline=True",
+          "packet": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=12&ID=4140&Inline=True"
+        }
+      },
+      {
+        "id": "2026-10-05/atlanta-committee-on-council",
+        "title": "Atlanta City Council Committee on Council",
+        "date": "2026-10-05",
+        "time": "11:30 AM",
+        "links": {
+          "minutes": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=15&ID=4141&Inline=True",
+          "packet": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=12&ID=4141&Inline=True"
+        }
+      },
+      {
+        "id": "2026-09-30/atlanta-finance-executive-committee",
+        "title": "Atlanta City Council Finance/Executive Committee",
+        "date": "2026-09-30",
+        "time": "1:30 PM",
+        "links": {
+          "minutes": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=15&ID=4139&Inline=True",
+          "video": "https://atlantacityga.iqm2.com/Citizens/SplitView.aspx?Mode=Video&MeetingID=4297",
+          "packet": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=12&ID=4139&Inline=True"
+        }
+      },
+      {
+        "id": "2026-09-30/atlanta-transportation-committee",
+        "title": "Atlanta City Council Transportation Committee",
+        "date": "2026-09-30",
+        "time": "10:00 AM",
+        "links": {
+          "minutes": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=15&ID=4138&Inline=True",
+          "video": "https://atlantacityga.iqm2.com/Citizens/SplitView.aspx?Mode=Video&MeetingID=4380",
+          "packet": "https://atlantacityga.iqm2.com/Citizens/FileOpen.aspx?Type=12&ID=4138&Inline=True"
+        }
+      }
+    ]
+  }
+}

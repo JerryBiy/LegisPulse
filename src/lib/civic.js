@@ -31,6 +31,21 @@ export function civicRows(snapshot){
       .map(r=>({...r,id:key+':'+r.url,checked:source.checked,available:source.available,source:source.source,checksum:source.checksum})))
     .sort((a,b)=>(b.date||'').localeCompare(a.date||''))
 }
+export function meetingRows(sources,today){
+  const rows=new Map()
+  for(const key of ['recent','upcoming']){
+    const {records,checked,available}=sources[key]
+    for(const {id,title,date,time,links} of records){
+      if(!/^20\d\d-\d\d-\d\d\/atlanta-[a-z0-9-]{1,120}$/.test(id)||!id.startsWith(date+'/')||
+        !links||!Object.values(links).every(url=>allowedCitySource(url)&&new URL(url).hostname==='atlantacityga.iqm2.com'))continue
+      if(key==='upcoming'&&(date<today||rows.has(id)))continue
+      rows.set(id,{kind:'meeting',id,title,date,time,links,checked,available,ref:'Meeting '+date,upcoming:key==='upcoming'})
+    }
+  }
+  return [...rows.values()].sort((a,b)=>Number(b.upcoming)-Number(a.upcoming)||
+    (a.upcoming?a.date.localeCompare(b.date):b.date.localeCompare(a.date)))
+}
+
 export function questionFor(item){
   if(/MARTA|transit/i.test(item.title))return 'Would Atlanta need to update street signage, transit operations or enforcement procedures?'
   if(/tax|revenue|exemption/i.test(item.title))return 'Would the revenue base or a collection deadline change in the adopted city budget?'

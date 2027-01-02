@@ -19,11 +19,25 @@ try{
     if(app.exitCode!==null)throw Error('Server unexpectedly exited')
     try{if((await fetch(base)).ok)break}catch{await delay(150)}
   }
-  const routes=['/','/Dashboard','/Team','/Calendar','/TrackedBills','/Legivo','/Knowledge','/Workspace','/Automations','/Preferences','/Civic']
+  const routes=['/','/Dashboard','/Team','/Calendar','/TrackedBills','/Legivo','/Knowledge','/Workspace','/Automations','/Preferences','/Civic','/XFeed']
   for(const route of routes){
     const r=await fetch(base+route)
     assert.ok(r.ok,route)
     assert.match(await r.text(),/id="root"/)
+  }
+  for(const path of ['/api/civic/atlanta/meetings','/api/updates/georgia']){
+    const r=await fetch(base+path)
+    assert.equal(r.status,200)
+    const data=await r.json()
+    if(data.house){
+      assert.equal(data.xEnabled,false)
+      assert.ok(data.senate.records.length&&data.house.records.length)
+      assert.equal(data.house.available,false)
+    }else{
+      assert.equal(data.upcoming.available,false)
+      assert.ok(data.recent.records.length)
+    }
+    assert.equal((await fetch(base+path,{method:'POST'})).status,404)
   }
   const get=await fetch(base+'/api/civic/atlanta')
   assert.equal(get.status,200)
@@ -43,7 +57,7 @@ try{
     const body=await readFile(new URL(file,root),'utf8')
     assert.ok(!body.includes('never-include-server-secret-token')&&!body.includes('SUPABASE_SERVICE_ROLE_KEY'),file)
   }
-  console.log('Render artifact smoke passed',routes.length,'routes, 6 restricted and 4 retired endpoints, Atlanta index and secret exclusions')
+  console.log('Render artifact smoke passed',routes.length,'routes, 6 restricted and 4 retired endpoints, Atlanta indexes, Georgia press and secret exclusions')
 }finally{
   if(app.exitCode===null)app.kill()
 }
