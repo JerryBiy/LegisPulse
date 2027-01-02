@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { captureNotes, savedRecording } from "./legivoRecordings";
 import { currentScope, supabase } from "./supabase";
+import { budgetNotice } from "./aiAllowance";
 import { assembleDraft, normalizeEvidence, queryArgs, rankSources, reviewDraft, scopeMatches, PROMPT_VERSION } from "./legivoEvidence";
 
 export const locationFields = ({team_id,state,session_id}) => ({team_id:team_id||null,state,session_id});
@@ -63,7 +64,10 @@ async function requestAnalysis(selected,filters,intent,question,allowAI) {
   });
   if(currentScope()!==key||[401,403].includes(response.status))throw Error("Access changed.");
   if(!response.ok){
-    const reason=(await response.json().catch(()=>null))?.reason;
+    const failure=await response.json().catch(()=>null);
+    if(response.status===402&&failure?.error==="monthly_ai_limit")
+      return {outcome:"unavailable",issue:"budget"};
+    const reason=failure?.reason;
     return {outcome:response.status===422?"rejected":"unavailable",reason:response.status===429?"limited":reason};
   }
   const result=await response.json();
@@ -81,12 +85,21 @@ export async function prepareDraft({selected,filters,intent,question,allowAI}) {
   if(meeting&&filters.scope==="workspace"&&/^capture:[0-9a-f-]{36}$/i.test(filters.meeting)){
     result=await captureNotes(filters,selected);
   }else if((allowAI||billReview||meeting) && filters.scope==="official"){
-    try{result=await requestAnalysis(selected,filters,intent,question,allowAI)}
+    try{
+      result=await requestAnalysis(selected,filters,intent,question,allowAI);
+      // A direct 402 has no passages. Get the same public evidence once, with AI off.
+      if(allowAI&&result.issue==="budget"&&!result.entries&&(billReview||meeting)){
+        const free=await requestAnalysis(selected,filters,intent,question,false);
+        result={...free,outcome:"unavailable",issue:"budget"};
+      }
+    }
     catch(error){
       if(error.message==="Access changed.")throw error;
-      result={outcome:"unavailable"};
+      result={outcome:"unavailable",issue:result?.issue};
     }
   }
+  const budget=result?.issue==="budget"||result?.review?.issue==="budget";
+  if(meeting&&!result?.recording&&budget)throw Error(budgetNotice+" Try Get notes for free.");
   if(meeting&&!result?.recording)throw Error(result?.reason==="limited"?"Too many requests. Try again in a minute.":
     "I couldn’t verify this transcript in the selected session. Try another meeting or retry shortly.");
   let sources=result?.sources||await retrieve(selected,filters);
@@ -104,7 +117,10 @@ export async function prepareDraft({selected,filters,intent,question,allowAI}) {
   const missing=billReview&&!result?.review&&!versions.length;
   const topic=intent==="research"&&filters.scope==="official"&&!filters.bill&&!filters.version&&sources.length;
   let draft;
-  if(result?.review)draft=reviewDraft(result);
+  if(result?.review){
+    // Account usage belongs in the interface, never in a saved or downloaded draft.
+    draft=reviewDraft(budget?{...result,review:{...result.review,issue:null,requestedAI:false}}:result);
+  }
   else if(missing||topic)draft={text:"",gaps:[]};
   else if(["research","brief"].includes(intent)&&filters.scope!=="official"&&sources.length){
     const rows=sources.filter(s=>s.excerpt);
@@ -124,13 +140,14 @@ export async function prepareDraft({selected,filters,intent,question,allowAI}) {
   };
   const {error}=await supabase.from("research_runs").insert(audit);
   if(error)draft.gaps.push("Run metadata could not be saved. Review access before trying again.");
+  if(budget)draft.gaps.push(budgetNotice+(draft.text?" Showing free "+(meeting?"transcript excerpts.":"source material."):""));
   if(missing){
     draft.gaps.push(result?.reason==="limited"?"Too many requests. Try again in a minute.":filters.version?
       "I couldn't verify that version. Check its document number or clear the version filter.":
       !sources.length?"I couldn't find that bill in this Georgia session. Check the bill number or switch sessions.":
       "I found the bill listing, but couldn't read its text. Open the official record below or try again shortly.");
   }else if(!result?.review&&!billReview){
-    if(outcome==="unavailable")draft.gaps.push("AI is unavailable. Showing source passages only.");
+    if(outcome==="unavailable"&&!budget)draft.gaps.push("AI is unavailable. Showing source passages only.");
     if(outcome==="rejected")draft.gaps.push("The answer could not be verified. Showing source passages only.");
   }
   return {...draft,selected,sources,filters,audit,ranked,review:result?.review,backing:result?.backing,refs:meeting&&!result?.backing?[]:sources.map(s=>s.ref)};

@@ -1,0 +1,19 @@
+# Cloud processing and account allowances
+
+## AI allowance
+
+Each verified account starts with a $10 budget per UTC calendar month. Usage spans teams, sessions and devices. Metering begins at deployment and excludes previous calls. One dollar equals 1,000,000 microdollars. This is an estimated usage allowance, not a payment or a prepaid balance. The provider bills the service owner. More accounts can increase total spend.
+
+The service reserves sufficient funds before calling the provider. New paid requests are refused when the estimate will not fit. The service replaces the hold with returned token usage or measured audio time. It counts input at the uncached rate and rounds up to microdollars. Partial or invalid answers may still have billable usage. Missing usage and uncertain delivery count at the conservative upper bound. If both settlement attempts fail, the hold stays reserved through the month. Review incomplete rows in `pulse.ai_holds` against billing before using `finish_ai_cost` to reconcile them. Do not release unknown calls automatically. No prompts, audio, source excerpts or provider credentials are stored in the meter.
+
+[OpenAI pricing](https://developers.openai.com/api/docs/pricing) at rollout uses $0.10 input and $0.50 output per million standard short GPT-6 Luna tokens and $0.0045 per minute of GPT-Transcribe audio. Application request bounds keep messages in the short category. The server only sends the captured audio after decoding a bounded window. Change the server's existing token rate overrides or `PULSE_AUDIO_USD_PER_MINUTE` if pricing increases. Unknown models without pricing are refused. No paid transcription or chat is used for scheduled public meeting notes.
+
+To offer another tier, the database owner can add a row to `pulse.ai_plans` and upsert the user's UUID and the new plan in `pulse.ai_assignments`. Existing usage follows the user. Removing the assignment restores the starter allowance. Changing the starter row changes the default. Accounts can only query their own balance via `ai_monthly_usage()`. Each user's Settings and Legivo show remaining funds and reset date. A cap on total organization spend requires a separate policy.
+
+## Public meetings
+
+Supabase checks published recordings and captions with the existing collector. The hosted speech fallback takes one public audio window at a time when no preferred transcript is available. Its database scheduler checks once a minute, sends a single-use ticket to Render only for eligible jobs, and saves progress in Postgres. A lost ticket or expired worker lease is retried. Live meetings take priority. Replay processing starts at zero, including when a live playlist rolled over. CPU, source access, the 14-day queue window and a shared 512 MiB per UTC day media target limit coverage. Unsupported streams, long meetings and simultaneous sessions may be delayed or missed. There is no guaranteed real-time transcription.
+
+Apply the two allowance and speech migrations, deploy Render and the separate metered `transcribe-meeting` edge function, then run `supabase/activate_cloud_speech.sql` in the two indicated steps. The initial probe transcribes pinned English test speech. Verify the status before enabling recurring dispatch. Check job results in `pulse.speech_dispatch` and `cron.job_run_details`. To pause speech dispatch, set its singleton row's enabled flag to false. This leaves normal caption discovery running. No Windows scheduled helper is needed.
+
+The older opt-in YouTube monitor uses a separate shared secret. Deploy the repository version with the edge function. It now sends bounded mono PCM WAV files instead of WebM for auditable duration. It must have a configured price if choosing Deepgram (`PULSE_DEEPGRAM_USD_PER_MINUTE`). No legacy monitor is required for automatic Georgia broadcasts.

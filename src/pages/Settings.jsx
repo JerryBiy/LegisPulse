@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/apiClient";
+import AIAllowance from "@/components/AIAllowance";
 import { useToast } from "@/components/ui/use-toast";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -399,10 +400,12 @@ export default function Settings() {
               Account Settings
             </h1>
             <p className="text-slate-600 mt-1">
-              Manage your profile, security, and notification preferences.
+              Manage your profile, AI usage, security, and notification preferences.
             </p>
           </div>
         </div>
+
+        <AIAllowance />
 
         <Card>
           <CardHeader className="border-b">

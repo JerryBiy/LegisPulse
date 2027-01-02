@@ -23,7 +23,7 @@ const body={intent:"research",question:"hb 268",allowPublicAI:true,selected,filt
 const env={PULSE_AI_ENABLED:"true",OPENAI_API_KEY:"synthetic"};
 const contents="25 HB 268/AP House Bill 268 (AS PASSED HOUSE AND SENATE)\nAN ACT\nTo require public schools to implement a mobile panic alert system; to provide for the transfer of student records between schools; to provide for related matters. BE IT ENACTED. Section 20-2-591. A school shall test this system.";
 const json=content=>new Response(JSON.stringify(content));
-function setup({send,config=env,identity=record,content=contents,source=listing,versions=bill.texts,client={}}={}){
+function setup({send,meter=(_user,_kind,send)=>send,config=env,identity=record,content=contents,source=listing,versions=bill.texts,client={}}={}){
   const calls=[];
   const details={bill:async()=>({...bill,texts:versions}),text:async(r,id)=>{
     calls.push(id);
@@ -33,7 +33,7 @@ function setup({send,config=env,identity=record,content=contents,source=listing,
   const readBill=createBillReader({details,archive:{find:async()=>identity}});
   const authenticate=async()=>({principal:"mock-user",selected,sessions:[session],client:{
     rpc:async(_,args)=>({data:{sources:args.p_version&&source.kind!=="version"?[]:[source],selected}}),...client}});
-  const handler=buildLegivoHandler({env:config,authenticate,readBill,send:async(url,options)=>{
+  const handler=buildLegivoHandler({meter,env:config,authenticate,readBill,send:async(url,options)=>{
     calls.push("completion");
     return send(url,JSON.parse(options.body));
   }});
@@ -362,3 +362,12 @@ test("The principal change in a Georgia amending bill precedes its procedural cl
   assert.match(first.analysis,/would establish the Election Equipment/);
   assert.equal(first.quote,text);
 });
+
+test("the monthly limit leaves the bill text and verified passages available without paid retries",async()=>{
+  const {run,calls}=setup({meter:()=>async()=>{throw Object.assign(Error("Limit"),{status:402})}})
+  const {status,result}=await run()
+  assert.equal(status,200)
+  assert.equal(result.review.issue,"budget")
+  assert.ok(result.entries.length>0)
+  assert.ok(!calls.includes("completion"))
+})

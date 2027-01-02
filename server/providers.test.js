@@ -10,7 +10,7 @@ const env={OPENAI_API_KEY:'server-only',PULSE_AI_ENABLED:'true'};
 const ctx={principal:'synthetic', selected:{state:'GA',session_id:999},sessions:[{state:'GA',session_id:999}]};
 async function call(kind,data,opts={}) {
  const send=opts.send||(()=>Response.json({status:'OK'}));
- const handle=buildProviderHandler({env:opts.env||env,authenticate:async()=>opts.ctx||ctx,send,archive:opts.archive,details:opts.details});
+ const handle=buildProviderHandler({meter:opts.meter||((_user,_kind,send)=>send),env:opts.env||env,authenticate:async()=>opts.ctx||ctx,send,archive:opts.archive,details:opts.details});
  const multipart=data instanceof FormData?new Response(data):null;
  const req=Readable.from([Buffer.from(multipart?await multipart.arrayBuffer():JSON.stringify(data))]);
  req.headers={authorization:opts.auth??'Bearer test-only','content-type':multipart?.headers.get('content-type')||'application/json'};
@@ -151,3 +151,17 @@ test("Preview quotes the matched spelling and page, including after non-BMP char
  assert.deepEqual(passagePreview(row,"panic alert").matches,[{page:2,match:"Panic Alert",before:"Prior ",after:" text."}]);
  assert.equal(passagePreview(row,"a different topic").matches.length,0);
 });
+
+test('Monthly refusal is distinguishable for both paid provider endpoints',async()=>{
+  const form=new FormData()
+  form.append('file',new Blob([new Uint8Array(2048)],{type:'audio/webm'}))
+  for(const [kind,payload] of [['analysis',{prompt:'test'}],['speech',form]]){
+    const res=await call(kind,payload,{meter:(who,service)=>{
+      assert.equal(who,ctx.principal)
+      assert.equal(kind,service)
+      return async()=>{throw Object.assign(Error('limit'),{status:402})}
+    }})
+    assert.equal(res.status,402)
+    assert.equal(res.body.error,'monthly_ai_limit')
+  }
+})

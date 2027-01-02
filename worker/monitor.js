@@ -4,7 +4,7 @@
 // Loop:
 //   1. Poll meeting_transcripts for status='requested' rows with a youtube_url.
 //   2. Claim each (status -> 'live') and start an audio pipeline:
-//        yt-dlp (YouTube live audio) | ffmpeg (chunk into N-second webm/opus)
+//        yt-dlp (YouTube live audio) | ffmpeg (chunk into N-second 16 kHz mono WAV)
 //   3. POST each finished chunk to the transcribe-meeting Edge Function, which
 //      runs STT and writes a transcript segment (UI updates via realtime).
 //   4. When the stream ends, set status -> 'completed'.
@@ -29,7 +29,7 @@ const {
 const EDGE_FUNCTION_URL =
   (SUPABASE_URL ? `${SUPABASE_URL}/functions/v1/transcribe-meeting` : "");
 const POLL_INTERVAL_MS = Number(process.env.POLL_INTERVAL_MS || 15000);
-const SEGMENT_SECONDS = Number(process.env.SEGMENT_SECONDS || 20);
+const SEGMENT_SECONDS = Math.min(60,Math.max(1,Number(process.env.SEGMENT_SECONDS)||20));
 const SEGMENT_SCAN_MS = 2000;
 
 if (process.env.PULSE_OFFLINE === "true" || !TRANSCRIBE_SHARED_SECRET ||
@@ -54,9 +54,9 @@ const active = new Map(); // transcript_id -> { stop }
 
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 
-// Parse the numeric index from a segment filename "seg_00007.webm" -> 7.
+// Parse the numeric index from a segment filename "seg_00007.wav" -> 7.
 const segIndex = (name) => {
-  const m = name.match(/seg_(\d+)\.webm$/);
+  const m = name.match(/seg_(\d+)\.wav$/);
   return m ? parseInt(m[1], 10) : -1;
 };
 
@@ -87,7 +87,7 @@ async function postChunk(transcriptId, seq, bytes) {
     body: JSON.stringify({
       transcript_id: transcriptId,
       seq,
-      mime: "audio/webm",
+      mime: "audio/wav",
       audio_base64: Buffer.from(bytes).toString("base64"),
     }),
   });
@@ -112,7 +112,7 @@ async function monitor(row) {
   let stopped = false;
   const processed = new Set();
 
-  // yt-dlp streams the live audio to stdout; ffmpeg chunks it into webm/opus.
+  // yt-dlp streams the live audio to stdout; ffmpeg chunks it into 16 kHz mono WAV.
   const ydl = spawn(YTDLP_PATH, [
     "--ignore-config",
     "--no-playlist",
@@ -135,14 +135,18 @@ async function monitor(row) {
     "-ac",
     "1",
     "-c:a",
-    "libopus",
+    "pcm_s16le",
+    "-ar",
+    "16000",
+    "-map_metadata",
+    "-1",
     "-f",
     "segment",
     "-segment_time",
     String(SEGMENT_SECONDS),
     "-reset_timestamps",
     "1",
-    join(dir, "seg_%05d.webm"),
+    join(dir, "seg_%05d.wav"),
   ]);
   ydl.stdout.pipe(ff.stdin);
   ydl.stderr.on("data", (d) =>
@@ -158,7 +162,7 @@ async function monitor(row) {
   const scan = async (flushLast = false) => {
     let files;
     try {
-      files = readdirSync(dir).filter((f) => f.endsWith(".webm"));
+      files = readdirSync(dir).filter((f) => f.endsWith(".wav"));
     } catch {
       return;
     }
@@ -172,7 +176,7 @@ async function monitor(row) {
       if (processed.has(idx)) continue;
       if (!flushLast && idx === maxIdx) continue; // still being written
       processed.add(idx);
-      const file = join(dir, `seg_${String(idx).padStart(5, "0")}.webm`);
+      const file = join(dir, `seg_${String(idx).padStart(5, "0")}.wav`);
       try {
         const bytes = readFileSync(file);
         if (bytes.length > 2000) {

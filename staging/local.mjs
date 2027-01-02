@@ -26,6 +26,7 @@ async function query(db,n,url,body,method,team) {
    return knowledgePreview({name,body,url,method,run,rpc})
  }
  if (name==='atlanta_state_items') return run('select * from atlanta_state_items($1)',body.p_session)
+ if (name==='ai_monthly_usage') return rpc('ai_monthly_usage()')
  if (name==='pulse_context') return rpc('pulse_context()')
  if (name==='set_pulse_context') return rpc('set_pulse_context($1,$2,$3,$4)',body.p_team,body.p_state,body.p_session,body.p_profile)
  if (name==='get_team_chat_messages')return run('select * from get_team_chat_messages($1)',body.p_team_id)

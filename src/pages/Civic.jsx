@@ -1,4 +1,4 @@
-import {useState} from 'react'
+import {useMemo,useState} from 'react'
 import {useQuery,useQueryClient} from '@tanstack/react-query'
 import {Link,useSearchParams} from 'react-router-dom'
 import {ArrowUpRight,Landmark} from 'lucide-react'
@@ -10,31 +10,37 @@ import {actionClass,fieldClass,linkClass} from '@/lib/legivo'
 import {usePublicFeed} from '@/lib/usePublicFeed'
 import {georgiaDate} from '@/lib/publicFeeds'
 import meetings from '@/data/atlantaMeetings.json'
-import {civicRows,meetingRows,lenses,mergeAtlantaSnapshot,questionFor} from '@/lib/civic'
+import {civicRows,councilRows,filterCityRows,meetingRows,lenses,mergeAtlantaSnapshot,questionFor} from '@/lib/civic'
+import AtlantaOrdinance from '@/components/AtlantaOrdinance'
 import {pastSession,sessionCaption} from '@/components/experience/priorities'
 import saved from '@/data/atlanta.json'
 
-const kinds={meeting:'Meetings',agenda:'Agenda links',ordinance:'Ordinances',budget:'Budgets',resolution:'Resolutions',notice:'Council news',directory:'Minutes portal',all:'All records'}
+const kinds={meeting:'Meetings',activity:'Council activity',agenda:'Agendas',ordinance:'Ordinances',budget:'Budgets',resolution:'Resolutions',notice:'Press releases',all:'All records'}
 const card='min-w-0 rounded-xl border border-slate-200 bg-white p-5'
+function showItem(node){
+  if(node?.parentElement)node.parentElement.scrollTop=node.offsetTop-node.parentElement.offsetTop
+}
 function Source({url,children}){
   return safeSource(url)?<a className={linkClass} href={url} target="_blank" rel="noopener noreferrer">{children}<ArrowUpRight size={14}/></a>:null
 }
 function MeetingEvidence({row}){
   const [kind,setKind]=useState('')
   const source=row.links[kind]
+  const meetingId=row.meetingId||row.id
   const document=useQuery({
-    queryKey:['city-document',row.id,kind,source],enabled:!!source,retry:false,staleTime:900000,
+    queryKey:['city-document',meetingId,kind,source],enabled:!!source,retry:false,staleTime:900000,
     queryFn:async({signal})=>{
-      const r=await fetch('/api/civic/atlanta/documents/'+kind+'/'+row.id,{signal})
+      const r=await fetch('/api/civic/atlanta/documents/'+kind+'/'+meetingId,{signal})
       if(!r.ok)throw Error('City document unavailable')
       const data=await r.json()
-      if(data.id!==kind+':'+row.id||data.source!==source||typeof data.text!=='string'||!data.text.trim())throw Error('Source changed')
+      if(data.id!==kind+':'+meetingId||data.source!==source||typeof data.text!=='string'||!data.text.trim())throw Error('Source changed')
       return data.text
     }
   })
+  const index=row.meetingId&&document.data?document.data.indexOf(row.ref+' ('):-1
   return <div className="min-w-0 space-y-2">
-    <p className="text-xs font-semibold text-teal-800">{row.upcoming&&'Scheduled · '}{row.date}{row.time&&' · '+row.time+' ET'}</p>
-    <h3 className="break-words font-semibold">{row.title}</h3>
+    <p className="text-xs font-semibold text-teal-800">{row.meetingId&&row.ref+' · '+row.body+' · '+row.channel+' · '}{row.upcoming&&'Scheduled · '}{row.date}{row.time&&' · '+row.time+' ET'}</p>
+    <h3 className={'break-words font-semibold '+(row.meetingId&&!kind?'line-clamp-3':'')}>{row.title}</h3>
     <div className="flex flex-wrap gap-x-4 gap-y-2">
       {['agenda','minutes'].map(k=>row.links[k]&&<button key={k} type="button" aria-expanded={kind===k}
         onClick={()=>setKind(kind===k?'':k)} className={linkClass}>{kind===k?'Close ':'Read '}{k}</button>)}
@@ -45,13 +51,16 @@ function MeetingEvidence({row}){
       <p className="text-xs text-slate-600">Extracted by Georgia Commons. Check formatting and votes against the <Source url={source}>city {kind}</Source>.</p>
       {document.isLoading?<p role="status">Opening {kind}…</p>:document.isError?
         <p role="alert">Text unavailable. <button className={linkClass} onClick={()=>document.refetch()}>Retry</button></p>:
-        <pre tabIndex={0} aria-label={'Atlanta '+kind} className="max-h-96 overflow-y-auto whitespace-pre-wrap break-words font-sans text-sm leading-relaxed">{document.data}</pre>}
+        <pre tabIndex={0} aria-label={'Atlanta '+kind} className="max-h-96 overflow-y-auto whitespace-pre-wrap break-words font-sans text-sm leading-relaxed">
+          {index<0?document.data:<>{document.data.slice(0,index)}<mark ref={showItem}>{row.ref}</mark>{document.data.slice(index+row.ref.length)}</>}
+        </pre>}
     </div>}
     <p className="text-xs text-slate-600">{row.available?'Index checked ':'Saved index · '}{row.checked.slice(0,10)} · Georgia Commons</p>
   </div>
 }
 function Evidence({row}){
-  if(row.kind==='meeting')return <MeetingEvidence key={row.id} row={row}/>
+  if(row.channel==='ordinances')return <AtlantaOrdinance key={row.id} row={row}/>
+  if(row.kind==='meeting'||row.meetingId)return <MeetingEvidence key={row.id} row={row}/>
   return <div className="min-w-0 space-y-1">
     <p className="text-xs font-semibold text-slate-600">{row.ref} {row.date&&(row.kind==='agenda'?' · Scheduled ':' · Published ')+row.date}</p>
     <h3 className="break-words font-semibold">{row.title}</h3>
@@ -67,6 +76,7 @@ export default function Civic(){
   const mode=params.get('view')||'mayor'
   const lens=Object.hasOwn(lenses,mode)?lenses[mode]:null
   const [filter,setFilter]=useState('')
+  const [limit,setLimit]=useState(12)
   const [term,setTerm]=useState('')
   const [pair,setPair]=useState([])
   const [item,setItem]=useState('')
@@ -79,6 +89,15 @@ export default function Civic(){
     return mergeAtlantaSnapshot(client.getQueryData(queryKey)||saved,await r.json())
   }})
   const calendar=usePublicFeed('/api/civic/atlanta/meetings',meetings)
+  const council=useQuery({
+    queryKey:['atlanta-council'],staleTime:900000,refetchInterval:900000,retry:false,
+    queryFn:async({signal})=>{
+      const r=await fetch('/api/civic/atlanta/council',{signal})
+      if(!r.ok)throw Error('Council feed unavailable')
+      return r.json()
+    }
+  })
+  const activity=useMemo(()=>councilRows(council.data,council.isError),[council.data,council.isError])
   const state=useQuery({queryKey:['city-state',selected.state,selected.session_id],queryFn:async()=>{
     const {data,error}=await supabase.rpc('atlanta_state_items',{p_session:selected.session_id})
     if(error)throw error
@@ -90,11 +109,13 @@ export default function Civic(){
   const sources=Object.values(snapshot)
   const verified=sources.filter(s=>s.available).length
   const calendarRows=meetingRows(calendar.sources,georgiaDate(Date.now()))
-  const rows=[...calendarRows,...civicRows(snapshot)]
+  const rows=[...calendarRows,...activity,...civicRows(snapshot)]
   const kind=filter||(params.has('view')?lens.tab:'meeting')
-  const visible=rows.filter(r=>(kind==='all'||r.kind===kind)&&[r.title,r.ref,r.note].join(' ').toLowerCase().includes(term.trim().toLowerCase()))
+  const visible=filterCityRows(rows,kind,term)
+  const feeds=kind==='agenda'?['agenda']:kind==='resolution'?['minutes','agenda']:['ordinances','minutes','agenda']
+  const failed=feeds.filter(f=>council.isError||!council.data?.[f]?.available)
   const compared=pair.map(id=>rows.find(r=>r.id===id)).filter(Boolean)
-  const handleMode=view=>{setParams({view});setFilter('');setPair([]);setTerm('');setStatus('')}
+  const handleMode=view=>{setParams({view});setFilter('');setLimit(12);setPair([]);setTerm('');setStatus('')}
   const chosen=state.data?.find(b=>b.bill_number===item)||state.data?.[0]
   const current=sessions.find(s=>s.session_id===selected.session_id)
   const option=sessions.find(s=>s.bill_count>0&&!s.special&&s.session_id!==selected.session_id)
@@ -130,23 +151,36 @@ export default function Civic(){
             </p>
             <p className="text-slate-600">Agendas and minutes via <Source url="https://georgiacommons.org/cities/atlanta/meetings">Georgia Commons</Source>. Confirm dates with the city.</p>
           </div>}
-          {kind!=='meeting'&&<p role="status" className={verified===sources.length?'text-slate-600':'text-amber-800'}>
-            {isLoading?'Checking city sources. Saved records are ready.':
-              !verified?'Showing saved records. City sources could not refresh. Check the city indexes for updates.':
-              verified<sources.length?verified+' of '+sources.length+' city sources refreshed. Other records show the last saved copy.':
-              'All '+verified+' city sources checked. See each record for its date.'}
+          {kind!=='meeting'&&kind!=='notice'&&<div className="space-y-1 text-slate-600">
+            <p role="status">{council.isLoading?'Checking Atlanta council records…':
+              failed.length?'Could not refresh '+failed.join(', ')+'. Check the date on each entry.':
+              'Council index checked via Georgia Commons. Check the minutes for votes.'}
+              {council.isError&&<button className="ml-2 underline" onClick={()=>council.refetch()}>Retry</button>}
+            </p>
+            {kind==='budget'&&<details className="rounded-lg bg-slate-50 p-3">
+              <summary className="cursor-pointer font-medium">{snapshot.budget.available?'City budget books':'Saved budget book links'} · {snapshot.budget.checked.slice(0,10)}</summary>
+              <div className="mt-2 flex flex-wrap gap-3">
+                {snapshot.budget.records.map(r=><Source key={r.url} url={r.url}>{r.title}</Source>)}
+              </div>
+            </details>}
+          </div>}
+          {(kind==='all'||kind==='notice')&&<p role="status" className="text-slate-600">
+            {isLoading?'Checking city pages…':kind==='notice'?
+              (snapshot.releases.available?'City press office checked.':'Saved press releases · '+snapshot.releases.checked.slice(0,10)+'. See Council activity for recent items.'):
+              verified===sources.length?'City pages checked.':'Some city pages show saved copies. Check individual dates.'}
             {isError&&<button className="ml-2 underline" onClick={()=>refetch()}>Retry</button>}
           </p>}
           <div className="flex flex-wrap gap-x-4 gap-y-1">
             <Source url={saved.agendas.source}>Council agendas</Source>
+            <Source url={saved.minutes.source}>Minutes portal</Source>
             <Source url={saved.releases.source}>Council news</Source>
             <Source url={saved.budget.source}>City budgets</Source>
           </div>
         </div>
         <label className="mt-3 block">Search within this category
-          <input className={fieldClass} type="search" placeholder={kind==='meeting'?'Committee or date':'Title or ordinance number'} value={term} onChange={e=>setTerm(e.target.value)}/></label>
+          <input className={fieldClass} type="search" placeholder={kind==='meeting'?'Committee or date':'Number or keyword'} value={term} onChange={e=>{setTerm(e.target.value);setLimit(12)}}/></label>
         <div className="my-4 flex flex-wrap gap-2">{Object.entries(kinds).map(([k,v])=>
-          <button key={k} aria-pressed={kind===k} onClick={()=>{setFilter(k);setTerm('')}} className={'rounded-md px-3 py-2 font-medium '+(kind===k?'bg-teal-800 text-white':'bg-slate-100 hover:bg-slate-200')}>{v}</button>)}</div>
+          <button key={k} aria-pressed={kind===k} onClick={()=>{setFilter(k);setTerm('');setLimit(12)}} className={'rounded-md px-3 py-2 font-medium '+(kind===k?'bg-teal-800 text-white':'bg-slate-100 hover:bg-slate-200')}>{v}</button>)}</div>
         <p role="status">{status} {status.startsWith('Private')&&<Link to="/Workspace" className={linkClass}>Open tasks</Link>}</p>
         {compared.length>0&&<div className="my-4 space-y-3 rounded-lg bg-slate-50 p-4">
           <h3 className="font-semibold">{compared.length===1?'Select one more public record':'Compare public records'}</h3>
@@ -154,8 +188,9 @@ export default function Civic(){
           {compared.length===2&&<p>{compared[0].ref===compared[1].ref?'Same reference. Compare the dates and the stated actions.':'Different references. Check relevance before drawing a connection.'} This compares published descriptions only.</p>}
           <button className={linkClass} onClick={()=>setPair([])}>Clear comparison</button>
         </div>}
-        {!visible.length&&<p role="status">No matching city records in this category.</p>}
-        <ul className="divide-y">{visible.map(row=><li key={row.id} className="space-y-3 py-4">
+        {!visible.length&&!council.isLoading&&<p role="status">No matching city records in this category.</p>}
+        {visible.length>0&&<p className="text-xs text-slate-600">Showing {Math.min(visible.length,limit)} of {visible.length} entries</p>}
+        <ul className="divide-y">{visible.slice(0,limit).map(row=><li key={row.id} className="space-y-3 py-4">
           <Evidence row={row}/>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <label className="flex items-center gap-2"><input type="checkbox" checked={pair.includes(row.id)} disabled={!pair.includes(row.id)&&compared.length>=2}
@@ -163,6 +198,7 @@ export default function Civic(){
             <button className={linkClass} disabled={wf.pending||(mode==='affairs'&&!team)} onClick={()=>createTask(row)}>+ {lens.action}</button>
           </div>
         </li>)}</ul>
+        {visible.length>limit&&<button className={linkClass} onClick={()=>setLimit(limit+12)}>Show more entries</button>}
       </section>
       <aside className="min-w-0 space-y-5">
         <section className={card+' space-y-3'}>
@@ -189,8 +225,8 @@ export default function Civic(){
         </section>
         <section className={card+' space-y-2'}>
           <h2 className="text-lg font-semibold">Coverage</h2>
-          <p>Up to 40 recent meetings and 40 upcoming meetings, plus selected city announcements, ordinances and budget documents. An agenda does not establish a vote.</p>
-          <p>Meeting indexes refresh every 15 minutes while open. City pages refresh hourly and retry after 15 minutes. Saved records show their last check.</p>
+          <p>Ordinance statuses reflect the city portal. Confirm enactment and effective dates with the city. Council activity includes numbered entries from the latest minutes and next agenda indexed for up to eight council bodies.</p>
+          <p>Georgia Commons indexes refresh every 15 minutes while open. Original press releases and budget books rely on separate city pages. Saved copies show their last check.</p>
           <Source url="https://citycouncil.atlantaga.gov/legislation">Council legislation directory</Source>
         </section>
       </aside>

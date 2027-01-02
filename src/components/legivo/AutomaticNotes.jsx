@@ -16,7 +16,7 @@ import { Button } from "@/components/ui/button";
 import MeetingReview from "./MeetingReview";
 
 const status={live:"Live",pending:"Awaiting transcript",partial:"Partial notes",ready:"Notes ready"};
-const publisher={commons:"Georgia Commons",vimeo:"Georgia General Assembly · Vimeo captions",whisper:"Georgia General Assembly · Local Whisper"};
+const publisher={commons:"Georgia Commons",vimeo:"Georgia General Assembly · Vimeo captions",whisper:"Georgia General Assembly · Whisper",zipformer:"Georgia General Assembly · Automated speech (Zipformer)"};
 export function downloadNotes(text){
   const url=URL.createObjectURL(new Blob([text],{type:"text/plain;charset=utf-8"}));
   const anchor=document.createElement("a");

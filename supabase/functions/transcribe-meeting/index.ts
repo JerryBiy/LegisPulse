@@ -65,14 +65,14 @@ async function transcribeOpenAI(bytes: Uint8Array, mime: string): Promise<string
   const baseUrl = Deno.env.get("OPENAI_BASE_URL") || "https://api.openai.com/v1";
 
   const form = new FormData();
-  const ext = mime.includes("ogg") ? "ogg" : mime.includes("mp3") ? "mp3" : "webm";
+  const ext = "wav";
   form.append("file", new Blob([bytes], { type: mime }), `chunk.${ext}`);
   form.append("model", model);
 
   const res = await fetch(`${baseUrl}/audio/transcriptions`, {
     method: "POST",
     headers: { Authorization: `Bearer ${key}` },
-    body: form,
+    redirect:"error",signal:AbortSignal.timeout(60000),body: form,
   });
   if (!res.ok) throw new Error(`OpenAI STT ${res.status}: ${await res.text()}`);
   const data = await res.json();
@@ -87,7 +87,7 @@ async function transcribeDeepgram(bytes: Uint8Array, mime: string): Promise<stri
     {
       method: "POST",
       headers: { Authorization: `Token ${key}`, "Content-Type": mime },
-      body: bytes,
+      redirect:"error",signal:AbortSignal.timeout(60000),body: bytes,
     },
   );
   if (!res.ok) throw new Error(`Deepgram STT ${res.status}: ${await res.text()}`);
@@ -116,7 +116,7 @@ Deno.serve(async (req) => {
 
   const transcriptId = payload.transcript_id as string;
   const audioB64 = payload.audio_base64 as string;
-  const mime = (payload.mime as string) || "audio/webm";
+  const mime = (payload.mime as string) || "audio/wav";
   const seq = Number(payload.seq ?? 0);
   if (typeof transcriptId !== "string" || !/^[0-9a-f-]{36}$/i.test(transcriptId) ||
       typeof audioB64 !== "string" || !audioB64 || audioB64.length > 8_000_000 ||
@@ -134,13 +134,51 @@ Deno.serve(async (req) => {
   };
   if (!await authorized()) return json({ error: "Job unavailable" }, 403);
   const provider = (Deno.env.get("STT_PROVIDER") || "openai").toLowerCase();
+  if(!["openai","deepgram"].includes(provider)||!Deno.env.get(provider==="deepgram"?"DEEPGRAM_API_KEY":"OPENAI_API_KEY")){
+    return json({error:"Transcription not configured"},503);
+  }
+  // The worker now emits bounded 16 kHz mono PCM. A service cannot charge
+  // someone else's allowance by sending a user id or a claimed duration.
+  const {data: owner,error:ownerError}=await supabase.from("meeting_transcripts")
+    .select("created_by").eq("id",transcriptId).maybeSingle();
+  if(ownerError||!owner?.created_by)return json({error:"Job unavailable"},403);
+  if(mime!=="audio/wav")return json({error:"Use the current PCM worker"},400);
+
   let text = "";
   try {
     const bytes = base64ToBytes(audioB64);
-    text =
+    const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+    const tag=(offset:number)=>String.fromCharCode(...bytes.subarray(offset,offset+4));
+    if(bytes.length<44||bytes.length>2100000||tag(0)!=="RIFF"||tag(8)!=="WAVE"||tag(12)!=="fmt "||
+      view.getUint32(4,true)!==bytes.length-8||view.getUint32(16,true)!==16||view.getUint16(20,true)!==1||
+      view.getUint16(22,true)!==1||view.getUint32(24,true)!==16000||view.getUint16(34,true)!==16)
+        return json({error:"Invalid audio format"},400);
+    let pos=36;
+    if(tag(pos)==="LIST")pos+=8+view.getUint32(pos+4,true);
+    if(tag(pos)!=="data"||view.getUint32(pos+4,true)!==bytes.length-pos-8||bytes.length<=pos+8)
+      return json({error:"Invalid audio length"},400);
+    const seconds=Math.ceil((bytes.length-pos-8)/32000);
+    const model=Deno.env.get("OPENAI_TRANSCRIBE_MODEL")||"whisper-1";
+    const rate=provider==="deepgram"?Number(Deno.env.get("PULSE_DEEPGRAM_USD_PER_MINUTE"))*1e6:
+      model==="whisper-1"?6000:model==="gpt-transcribe"?4500:0;
+    if(!Number.isFinite(rate)||rate<=0)return json({error:"Missing audio price"},503);
+    const amount=Math.ceil(seconds*rate/60);
+    const {data,error}=await supabase.rpc("reserve_ai_cost",{p_user_id:owner.created_by,p_kind:"transcribe",p_amount:amount});
+    if(error)return json({error:"Allowance unavailable"},503);
+    if(!data)return json({error:"monthly_ai_limit"},402);
+    const ticket=data;
+    let billed=amount;
+    try{
+      text =
       provider === "deepgram"
         ? await transcribeDeepgram(bytes, mime)
         : await transcribeOpenAI(bytes, mime);
+    }catch(e){
+      if(e instanceof Error&&/^(OpenAI STT|Deepgram) (400|401|402|403|404|413|415|422|429):/.test(e.message))billed=0;
+      throw e;
+    }finally{
+      await supabase.rpc("finish_ai_cost",{p_ticket:ticket,p_amount:billed});
+    }
   } catch {
     return json({ error: "Transcription unavailable" }, 502);
   }

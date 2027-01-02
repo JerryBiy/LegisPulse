@@ -1,5 +1,6 @@
 // Shared tab capture stays local until the user explicitly starts transcription.
 import { providerRequest } from "@/lib/provider";
+import { MonthlyAiLimitError } from "@/lib/aiAllowance";
 
 export const isTabAudioCaptureSupported = () =>
   typeof navigator !== "undefined" &&
@@ -89,6 +90,7 @@ export async function startTabAudioTranscription({
   let stopped = false;
 
   const cleanup = () => {
+    if (stopped) return;
     stopped = true;
     display.getTracks().forEach((t) => t.stop());
     onStop?.();
@@ -107,6 +109,10 @@ export async function startTabAudioTranscription({
       } catch (err) {
         if (stopped) break;
         onError?.(err instanceof Error ? err : new Error(String(err)));
+        if (err instanceof MonthlyAiLimitError) {
+          cleanup();
+          return;
+        }
         // brief pause before retrying so a transient error doesn't hot-loop
         await new Promise((r) => setTimeout(r, 1500));
       }

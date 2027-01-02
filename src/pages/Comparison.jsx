@@ -1,4 +1,5 @@
 import { sessionCaption } from "@/components/experience/priorities";
+import { MonthlyAiLimitError } from "@/lib/aiAllowance";
 import { useSearchParams } from "react-router-dom";
 import { normalizeBill, safeSource } from "@/lib/legivoEvidence";
 import { useTextChanges, ChangeHint, DocumentText } from "@/components/bills/TextChanges";
@@ -470,7 +471,8 @@ export default function Comparison() {
       ) {
         return;
       }
-      setError("The AI summary is unavailable. You can still compare both texts below.");
+      setError((e instanceof MonthlyAiLimitError ? e.message : "The AI summary is unavailable.") +
+        " You can still compare both texts below.");
     } finally {
       if (
         requestId === comparisonRequestRef.current &&

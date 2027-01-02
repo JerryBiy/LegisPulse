@@ -6,6 +6,7 @@ import BillLookup, { useBillCatalog } from "./BillLookup";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowUp, BookOpen, Check, Download, History, Loader2, Pencil, Save, SlidersHorizontal, ThumbsDown, ThumbsUp, Trash2 } from "lucide-react";
 import { useWorkspace } from "@/lib/WorkspaceContext";
+import { AllowanceBalance, useAIAllowance } from "@/components/AIAllowance";
 import { useWorkflows } from "@/lib/workflows";
 import { supabase } from "@/lib/supabase";
 import { actionClass, dateText, fieldClass, linkClass, locationFields, prepareDraft, useRevalidate } from "@/lib/legivo";
@@ -62,6 +63,7 @@ export default function LegivoPanel({bill="",meeting="",version="",video="",from
   const [problem,setProblem]=useState("");
   const [notice,setNotice]=useState("");
   const history=useHistory();
+  const allowance=useAIAllowance();
   const workflows=useWorkflows();
   const clear=()=>{setTextSearch("");setRecord(null);setBody("");setTitle("");setNotice("");setEditing(false)};
   useRevalidate(record,()=>{
@@ -169,7 +171,8 @@ export default function LegivoPanel({bill="",meeting="",version="",video="",from
       if(!lookup.query&&!lookup.bill&&!lookup.version&&!lookup.meeting)throw Error("Specify a bill or meeting ID, or add a topic such as education.");
       if(!replaceAllowed())return;
       clear();
-      const result=await prepareDraft({selected,filters:lookup,intent:task,question:question.trim(),allowAI});
+      const result=await prepareDraft({selected,filters:lookup,intent:task,question:question.trim(),allowAI})
+        .finally(()=>{if(allowAI)void allowance.refetch()});
       const label=[notes?result.sources[0]?.title:billLabel(number)||lookup.query.slice(0,60),intents[task]].filter(Boolean).join(" · ").slice(0,180);
       setTitle(label);setBody(result.text);
       setRecord({...result,title:label,series:crypto.randomUUID(),revision:0});
@@ -278,7 +281,7 @@ export default function LegivoPanel({bill="",meeting="",version="",video="",from
               "inline-flex items-center gap-1.5 py-2 text-sm font-medium text-slate-600 hover:text-teal-800":actionClass}>
               <BookOpen size={16}/>{notes?"Get notes":publicOnly?"Sources only":"Find sources"}
             </button>
-            {publicOnly&&<button type="submit" value="ai" disabled={lookup&&!number}
+            {publicOnly&&<button type="submit" value="ai" disabled={(lookup&&!number)||allowance.data?.paused}
               className={notes?linkClass:actionClass+" py-2.5"}>
               {busy==="search"?<Loader2 size={16} className="animate-spin"/>:<ArrowUp size={17}/>}{chosen?.action||"Ask Legivo"}
             </button>}
@@ -286,6 +289,7 @@ export default function LegivoPanel({bill="",meeting="",version="",video="",from
         </div>}
       </fieldset>
     </form>
+    {publicOnly&&<AllowanceBalance balance={allowance.data}/>}
     {topic&&!textSearch&&!emptySession&&<p className="px-1 text-xs text-slate-600">Search sends your phrase to the Georgia General Assembly. Use public keywords only.</p>}
     {!emptySession&&!topic&&(!notes||hasRecording)&&<p className="px-1 text-xs leading-5 text-slate-600">{publicOnly?
       notes?"Get notes is free. Optional AI uses your question, profile and public excerpts. Charges may apply.":

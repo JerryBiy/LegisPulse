@@ -41,12 +41,19 @@ export function commonsSlug(session) {
 
 export const atlantaMeetingsPath = "meetings?place_fips=1304000&level=municipal&include_overlapping=false&limit=40"
 export const atlantaUpcomingPath = atlantaMeetingsPath + "&upcoming=true"
+export const atlantaOrdinancesPath = "search?doc_type=ordinance&body=atlanta-city-council&place_fips=1304000&items=true&passages=0&facets=false&limit=200"
 
 // Only identifier lookups and fixed listing filters. No arbitrary search text,
 // target URLs, caller-provided headers, redirects, or additional collections.
 function resolvePath(path) {
   check(typeof path === "string" && path.length <= 2500 && !/[#\\\s\x00-\x1f]|\/\//.test(path))
   if (path === atlantaMeetingsPath || path === atlantaUpcomingPath) return origin + path
+  if (path.startsWith(atlantaOrdinancesPath)) {
+    const suffix = path.slice(atlantaOrdinancesPath.length)
+    check(!suffix || /^&cursor=[a-zA-Z0-9_.=-]{1,1200}$/.test(suffix))
+    return origin + path
+  }
+  if (/^documents\/ordinance:city:atlanta\/\d{2}-o-\d{4}$/.test(path)) return origin + path
   const [raw, query, extra] = path.replace(/^\//, "").split("?")
   check(extra === undefined)
   const route = decodeURIComponent(raw)

@@ -101,6 +101,33 @@ async function run(){
     await expect('Zoning Committee')
     await click(/Prepare council questions/)
     await expect(/Private task saved/)
+    // Independent council index can return data while original pages are stale.
+    const sourceCity='https://atlantacityga.iqm2.com/Citizens/'
+    const councilRef='26-O-9901',councilUrl=sourceCity+'Detail_LegiFile.aspx?ID=99901'
+    const sourceGroup=records=>({available:true,checked:'2027-01-02T00:30:00Z',records})
+    await page.route('**/api/civic/atlanta/council*',route=>route.fulfill({json:
+      new URL(route.request().url()).searchParams.get('ordinance')===councilRef?
+        {ref:councilRef,source:councilUrl,text:'Synthetic annual budget cover sheet',
+          files:[{name:'Budget exhibit',url:sourceCity+'FileOpen.aspx?Type=4&ID=1'}]}:
+        {ordinances:sourceGroup([{ref:councilRef,title:'An ordinance adopting the fiscal year 2027 proposed budget',
+          date:'2026-06-15',filed:'2026-03-25',statusDate:'2026-06-15',status:'Adopted',url:councilUrl}]),
+        agenda:sourceGroup([]),minutes:sourceGroup([{ref:'26-R-9902',title:'A resolution for synthetic committee review',
+          body:example.title,meetingId:example.id,url:example.links.minutes,date:example.date}])}
+    }))
+    await go('/Civic')
+    await click('Budgets')
+    await expect(/Council index checked via Georgia Commons/)
+    await page.getByLabel('Search within this category').fill('26 o 9901')
+    await click('View budget and exhibits')
+    await expect('Synthetic annual budget cover sheet')
+    assert.equal(await page.getByRole('link',{name:'Budget exhibit'}).first().getAttribute('href'),sourceCity+'FileOpen.aspx?Type=4&ID=1')
+    await shot('Atlanta-budget-record')
+    await click('Resolutions')
+    await page.getByLabel('Search within this category').fill('26-R-9902')
+    await expect('A resolution for synthetic committee review')
+    await click('Read minutes')
+    await expect(/Synthetic committee minutes/)
+    await page.unroute('**/api/civic/atlanta/council*')
     await go('/Workspace')
     await expect(/Prepare council questions/)
     await page.getByPlaceholder('Prepare a hearing checklist').fill('Synthetic review task')

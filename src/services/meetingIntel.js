@@ -6,6 +6,7 @@
 // PDF text extraction reuses extractTextFromPdfUrl from the legiscan service.
 
 import { api } from "@/api/apiClient";
+import { MonthlyAiLimitError } from "@/lib/aiAllowance";
 import { extractTextFromPdfUrl } from "@/services/legiscan";
 import { transcriptBills } from "@/lib/legivoTasks";
 
@@ -88,7 +89,7 @@ export function matchTrackedBills(billNumbers, trackedNumbers) {
  * @param {string} [opts.title]            meeting title for context
  * @param {string[]} [opts.trackedBills]   the user's tracked bill numbers
  * @param {string[]} [opts.agendaBills]    bills from the agenda for context
- * @returns {Promise<{summary:string, mentioned_bills:string[],
+ * @returns {Promise<{summary:string, notice?:string, mentioned_bills:string[],
  *   amendments:Array<{bill_number:string, description:string}>}>}
  */
 export async function analyzeTranscript(transcriptText, opts = {}) {
@@ -158,6 +159,9 @@ Requirements:
       },
     });
   } catch (err) {
+    if (err instanceof MonthlyAiLimitError) {
+      return { summary: "", notice: err.message, mentioned_bills: regexMentions, amendments: [] };
+    }
     console.warn("Transcript analysis failed:", err?.message || err);
     // Degrade gracefully to the regex mentions with no summary.
     return { summary: "", mentioned_bills: regexMentions, amendments: [] };

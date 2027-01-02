@@ -1,3 +1,4 @@
+import {createMeter} from './aiBudget.js';
 import { Buffer } from "node:buffer";
 import { createClient } from "@supabase/supabase-js";
 import { chatSettings, isLuna, providerSettings } from "./providers.js";
@@ -252,7 +253,7 @@ export async function completePublic({env,send,intent,question,profile,sources,r
   return {response:parsed,model:settings.model.slice(0,80),tokens,estimate_usd:cost};
 }
 
-export function buildLegivoHandler({env=providerSettings(process.env),authenticate=authenticated,send=fetch,
+export function buildLegivoHandler({env=providerSettings(process.env),authenticate=authenticated,send=fetch,meter=createMeter(env),
   complete=completePublic,readBill=createBillReader(),readMeeting=recordingReader.read}={}) {
   const usage=new Map();
   return async function legivo(req,res) {
@@ -299,10 +300,10 @@ export function buildLegivoHandler({env=providerSettings(process.env),authentica
         let answer,issue=allowPublicAI?"unavailable":null;
         if(enabled){
           try{
-            answer=await complete({env,send,intent,question,profile:ctx.selected.profile,sources:[source],review:true});
+            answer=await complete({env,send:meter(ctx.principal,"legivo",send),intent,question,profile:ctx.selected.profile,sources:[source],review:true});
             issue=null;
           }catch(error){
-            issue=error.status===422?"rejected":error.status===429?"limited":"unavailable";
+            issue=error.status===402?"budget":error.status===422?"rejected":error.status===429?"limited":"unavailable";
           }
         }
         const focused=asksQuestion(question,intent);
@@ -345,13 +346,13 @@ export function buildLegivoHandler({env=providerSettings(process.env),authentica
           new Set(drafts.map(s=>s.version)).size!==drafts.length||new Set(drafts.map(s=>s.issued)).size!==drafts.length||
           new Set(drafts.map(s=>s.bill)).size!==1)fail(422);
       }
-      const {response,model,tokens,estimate_usd}=await complete({env,send,intent,question,profile:ctx.selected.profile,sources});
+      const {response,model,tokens,estimate_usd}=await complete({env,send:meter(ctx.principal,"legivo",send),intent,question,profile:ctx.selected.profile,sources});
       const entries=checkedEntries(response,sources);
       res.end(JSON.stringify({entries,sources,model,tokens,estimate_usd,prompt_version:PROMPT_VERSION,selected:ctx.selected}));
     }catch(error){
-      const status=[400,401,403,405,413,422,429,503].includes(error.status)?error.status:502;
+      const status=[400,401,402,403,405,413,422,429,503].includes(error.status)?error.status:502;
       res.writeHead(status);
-      res.end(JSON.stringify({error:status===422?"Evidence check failed.":"Legivo request unavailable."}));
+      res.end(JSON.stringify({error:status===402?"monthly_ai_limit":status===422?"Evidence check failed.":"Legivo request unavailable."}));
     }
   };
 }

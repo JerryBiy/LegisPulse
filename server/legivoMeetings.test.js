@@ -51,7 +51,7 @@ async function post(handler,data,kind){
 
 test("the selected session determines the cached directory, with no arbitrary URLs or user search strings",async()=>{
   const {reader,calls}=fixture();
-  const provider=buildProviderHandler({authenticate,recordings:reader,env});
+  const provider=buildProviderHandler({meter:(_user,_kind,send)=>send,authenticate,recordings:reader,env});
   const search=sessionId=>post(provider,{operation:"listRecordings",params:{sessionId,state:"GA"}},"georgia");
   assert.equal((await search(2268)).status,403);
   assert.equal(calls.length,0);
@@ -72,7 +72,7 @@ test("the selected session determines the cached directory, with no arbitrary UR
 test("free notes read every transcript page, keep times and omit speculative decisions without contacting AI",async()=>{
   const {reader,calls}=fixture();
   let paid=0;
-  const handler=buildLegivoHandler({env,authenticate,readMeeting:reader.read,send:()=>{paid++}});
+  const handler=buildLegivoHandler({meter:(_user,_kind,send)=>send,env,authenticate,readMeeting:reader.read,send:()=>{paid++}});
   const {status,body}=await post(handler,input);
   assert.equal(status,200);
   assert.equal(paid,0);
@@ -94,7 +94,7 @@ test("free notes read every transcript page, keep times and omit speculative dec
 
 test("AI notes use transcript passages only, preserving supported discussion when a vote or assignment is invented",async()=>{
   let payload;
-  const handler=buildLegivoHandler({env,authenticate,readMeeting:fixture().reader.read,send:async(_,req)=>{
+  const handler=buildLegivoHandler({meter:(_user,_kind,send)=>send,env,authenticate,readMeeting:fixture().reader.read,send:async(_,req)=>{
     payload=JSON.parse(req.body);
     const records=JSON.parse(payload.messages[1].content).sources;
     const passage=records[0].passages.find(p=>p.text.includes("alert systems")).id;
@@ -123,7 +123,7 @@ test("AI notes use transcript passages only, preserving supported discussion whe
 test("mismatched transcripts, cross-session results and incomplete turns cannot produce notes",async()=>{
   for(const bad of [{change:{session:{id:1034,name:"2026 Special Session"}}},{change:{meeting_id:4321}},
     {change:{transcript_path:"https://example.org/"}},{rows:turns.slice(1)}]){
-    const handler=buildLegivoHandler({env,authenticate,readMeeting:fixture(bad).reader.read});
+    const handler=buildLegivoHandler({meter:(_user,_kind,send)=>send,env,authenticate,readMeeting:fixture(bad).reader.read});
     assert.equal((await post(handler,input)).body.reason,"recording");
   }
   const {reader}=fixture();

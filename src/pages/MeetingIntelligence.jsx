@@ -292,7 +292,7 @@ export default function MeetingIntelligence() {
         await api.meetingIntel.transcripts.update(
           transcript.id,
           {
-            summary: result.summary,
+            ...(!result.notice && { summary: result.summary }),
             mentioned_bills: result.mentioned_bills,
             status: transcript.status === "live" ? "live" : "completed",
           },
@@ -329,6 +329,10 @@ export default function MeetingIntelligence() {
             state,
           );
           queryClient.invalidateQueries({ queryKey: ["miAlerts"] });
+        }
+        if (result.notice && requestId === operationRequestRef.current &&
+            originScope === activeSessionScopeRef.current) {
+          setError(result.notice + " Bill mentions were checked without AI.");
         }
         refreshTranscripts();
       } catch (e) {

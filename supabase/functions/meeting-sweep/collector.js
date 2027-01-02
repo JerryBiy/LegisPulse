@@ -152,7 +152,8 @@ export async function collect(db,sources,control,date=new Date()){
   return {report,rooms:allRooms};
 }
 
-export async function device(db,command,date=new Date()){
+export async function device(db,command,date=new Date(),origin="whisper"){
+  if(!["zipformer","whisper"].includes(origin))throw Error("invalid transcriber");
   const recent=plus(date,-14);
   if(command.action==="poll"){
     // Only public videos already authenticated by the collector. No URL,
@@ -160,13 +161,15 @@ export async function device(db,command,date=new Date()){
     const jobs=await fromDB(store(db).select("video_id,status,updated_at,origin").gte("meeting_date",recent)
       .in("status",["live","pending","partial"]).order("updated_at",{ascending:true}).limit(100));
     const actionable=jobs.filter(j=>j.origin!=="vimeo"&&j.origin!=="commons"&&
-      (j.status==="live"||j.origin==="whisper"||date.getTime()-Date.parse(j.updated_at)>=30*60000));
+      (j.status==="live"||j.origin===origin||date.getTime()-Date.parse(j.updated_at)>=30*60000));
     return {jobs:actionable.sort((a,b)=>Number(b.status==="live")-Number(a.status==="live")).slice(0,12)};
   }
   if(command.action!=="submit"||!videoId(command.id)||typeof command.complete!=="boolean"||
     !Array.isArray(command.turns)||command.turns.length>1500)throw Error("invalid submission");
   const prior=await fromDB(store(db).select(compact+",turns").eq("video_id",command.id).gte("meeting_date",recent).maybeSingle());
-  if(!prior||prior.status==="ready"||prior.origin&&prior.origin!=="whisper")return {stop:true};
+  if(!prior||prior.status==="ready"||prior.origin&&prior.origin!==origin&&
+    !(origin==="zipformer"&&prior.origin==="whisper"))return {stop:true};
+  if(origin==="zipformer"&&command.expectedLive!==(prior.status==="live"))return {stop:true};
   if(command.complete&&prior.status==="live")return {stop:false};
   // A live playlist may begin after the hearing has started. Once a replay
   // exists, rebuild from its time zero instead of mixing two clocks.
@@ -181,6 +184,6 @@ export async function device(db,command,date=new Date()){
   if(!turns.length||turns.length>15000||JSON.stringify(turns).length>1500000)throw Error("invalid transcript");
   const notes=buildNotes(turns);
   const status=prior.status==="live"?"live":!notes.entries.length?"pending":command.complete?"ready":"partial";
-  const row={video_id:command.id,origin:"whisper",turns,status,notes};
+  const row={video_id:command.id,origin,turns,status,notes};
   return {saved:await persist(db,row,prior)};
 }

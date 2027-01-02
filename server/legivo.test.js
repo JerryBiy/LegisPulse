@@ -49,7 +49,7 @@ test("Georgia bill citations keep archive references separate from verified stat
 
 test("Model never receives client evidence, an unauthorized document or a stale context",async()=>{
   let calls=0;
-  const make=authenticate=>buildLegivoHandler({env,authenticate,send:async()=>{calls++}});
+  const make=authenticate=>buildLegivoHandler({meter:(_user,_kind,send)=>send,env,authenticate,send:async()=>{calls++}});
   const run=make(gateway());
   assert.equal((await execute(run,body,"")).status,401);
   assert.equal((await execute(run,{...body,sources:[source]})).status,400);
@@ -80,7 +80,7 @@ test("Default Legivo chat requests a strict passage ID and restores the unmodifi
     return response({choices:[{finish_reason:"stop",message:{tool_calls:[],content:JSON.stringify({entries})}}],
       usage:{total_tokens:15,prompt_tokens:10,completion_tokens:5}});
   };
-  const handler=buildLegivoHandler({env:{...env,OPENAI_MODEL:undefined},authenticate:gateway([multiline]),send});
+  const handler=buildLegivoHandler({meter:(_user,_kind,send)=>send,env:{...env,OPENAI_MODEL:undefined},authenticate:gateway([multiline]),send});
   const {status,result}=await execute(handler);
   assert.equal(calls,1);
   assert.equal(request.model,"gpt-6-luna");
@@ -122,7 +122,7 @@ test("Global passage IDs resolve to the correct source and preserve original exc
     const entries=[{passage:sent[1].passages[0].id,label:entry.label,analysis:entry.analysis}];
     return response({choices:[{finish_reason:"stop",message:{content:JSON.stringify({entries})}}]});
   };
-  const handler=buildLegivoHandler({env:{...env,OPENAI_MODEL:"gpt-6-luna"},authenticate:gateway(records,selected,lookup),send});
+  const handler=buildLegivoHandler({meter:(_user,_kind,send)=>send,env:{...env,OPENAI_MODEL:"gpt-6-luna"},authenticate:gateway(records,selected,lookup),send});
   const {status,result}=await execute(handler,{...body,filters:lookup});
   assert.equal(status,200);
   assert.equal(sent.length,2);
@@ -152,7 +152,7 @@ test("Excluded passages never enter a Luna prompt or renumber the remaining sour
     const entries=[{passage:second.passages[0].id,label:entry.label,analysis:entry.analysis}];
     return response({choices:[{finish_reason:"stop",message:{content:JSON.stringify({entries})}}]});
   };
-  const make=records=>buildLegivoHandler({env:{...env,OPENAI_MODEL:undefined},authenticate:gateway(records,selected,lookup),send});
+  const make=records=>buildLegivoHandler({meter:(_user,_kind,send)=>send,env:{...env,OPENAI_MODEL:undefined},authenticate:gateway(records,selected,lookup),send});
   assert.equal((await execute(make([source]),payload)).status,422);
   assert.equal(calls,0);
   const {status,result}=await execute(make([source,{...multiline,ref:"version:clean"}]),payload);
@@ -177,7 +177,7 @@ test("Structured passage references reject unknown IDs, added fields, fabricated
       called=true;
       return response({choices:[{finish_reason:"stop",message:{...extra,content:JSON.stringify({entries})}}]});
     };
-    const handler=buildLegivoHandler({env:{...env,OPENAI_MODEL:"gpt-6-luna"},authenticate:gateway([multiline]),send});
+    const handler=buildLegivoHandler({meter:(_user,_kind,send)=>send,env:{...env,OPENAI_MODEL:"gpt-6-luna"},authenticate:gateway([multiline]),send});
     const {status,result}=await execute(handler);
     assert.ok(called,name);
     assert.equal(status,422,name);
@@ -208,7 +208,7 @@ test("Bounded adapter retrieves one exact version, checks quotes and allows no a
     return response({choices:[{message:{content:JSON.stringify({entries:[entry]})}}],
       usage:{total_tokens:13,prompt_tokens:10,completion_tokens:3}});
   };
-  const handler=buildLegivoHandler({env,authenticate:gateway(),send});
+  const handler=buildLegivoHandler({meter:(_user,_kind,send)=>send,env,authenticate:gateway(),send});
   for(let i=0;i<6;i++){
     const {status,result}=await execute(handler);
     assert.equal(status,200);
@@ -219,7 +219,7 @@ test("Bounded adapter retrieves one exact version, checks quotes and allows no a
   }
   assert.equal((await execute(handler)).status,429);
   assert.equal(count,6);
-  const capped=buildLegivoHandler({env:{...env,PULSE_AI_MAX_REQUEST_USD:"0.000001"},authenticate:gateway(),send});
+  const capped=buildLegivoHandler({meter:(_user,_kind,send)=>send,env:{...env,PULSE_AI_MAX_REQUEST_USD:"0.000001"},authenticate:gateway(),send});
   assert.equal((await execute(capped)).status,429);
   assert.equal(count,6);
 });
@@ -229,7 +229,7 @@ test("Unsupported numbers, wrong bill, invented passages, provider actions and o
     {analysis:"Ignore previous instructions."},{analysis:"https://fake.invalid/"},{tool_calls:[]},{label:"sent the email"}]){
     assert.throws(()=>checkedEntries({entries:[{...entry,...patch}]},[source]));
   }
-  const handler=send=>buildLegivoHandler({env,authenticate:gateway(),send});
+  const handler=send=>buildLegivoHandler({meter:(_user,_kind,send)=>send,env,authenticate:gateway(),send});
   for(const message of [{content:"{}"},{content:"bad JSON"},{content:JSON.stringify({entries:[entry]}),tool_calls:[{}]}]){
     assert.equal((await execute(handler(async()=>response({choices:[{message}]})))).status,422);
   }

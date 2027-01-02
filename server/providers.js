@@ -1,3 +1,4 @@
+import {createMeter} from './aiBudget.js';
 import {createClient} from "@supabase/supabase-js";
 import {Buffer} from "node:buffer";
 
@@ -145,7 +146,7 @@ async function georgiaResponse(ctx,{operation,params={}},archive,details,recordi
 }
 
 export function buildProviderHandler({
-  env=providerSettings(process.env), authenticate=verified, send=fetch, archive=georgiaArchive,
+  env=providerSettings(process.env), authenticate=verified, send=fetch, meter=createMeter(env), archive=georgiaArchive,
   details=createGeorgiaDetails({official:legisGaFetch,commons,send}), recordings=recordingReader
 }={}) {
  const readDocument=createDocumentReader({text:details.preview||details.text});
@@ -194,15 +195,15 @@ export function buildProviderHandler({
         options.body=form;
       }
     }else fail(404);
-    const result=await send(url,options);
+    const result=await meter(ctx.principal,kind,send)(url,options);
     if(!result.ok)fail(result.status===429?429:502);
     const body=await result.json();
     if(body.status==="ERROR")fail(502);
     res.end(JSON.stringify(body));
   }catch(e){
-    const status=[400,401,403,404,405,413,429,503].includes(e.status)?e.status:502;
+    const status=[400,401,402,403,404,405,413,429,503].includes(e.status)?e.status:502;
     res.writeHead(status);
-    res.end(JSON.stringify({error:"Provider request unavailable."}));
+    res.end(JSON.stringify({error:status===402?"monthly_ai_limit":"Provider request unavailable."}));
   }
  };
 }
