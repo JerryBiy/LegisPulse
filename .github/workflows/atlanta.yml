@@ -1,0 +1,41 @@
+name: Check Atlanta public sources
+
+on:
+  push:
+    branches: [legispulse-2]
+    paths: [.github/workflows/atlanta.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: github.repository == 'JerryBiy/LegisPulse' && github.event.repository.visibility == 'public'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install locked dependencies without package scripts
+        run: npm ci --ignore-scripts --omit=dev --no-audit --no-fund
+      - name: Read the seven public pages and validate city records
+        id: sources
+        run: |
+          node --input-type=module <<'JS'
+          import {appendFileSync} from 'node:fs'
+          import {refreshAtlanta} from './server/atlanta.js'
+          const results=await refreshAtlanta()
+          const verified=Object.keys(results).filter(key=>results[key].available)
+          console.log('Verified sources',verified)
+          appendFileSync(process.env.GITHUB_OUTPUT,'count='+verified.length+'\n')
+          JS
+      - name: All city pages verified
+        if: steps.sources.outputs.count == '7'
+        run: echo "All seven pages validated."
+      - name: Some city pages verified
+        if: steps.sources.outputs.count > 0 && steps.sources.outputs.count < 7
+        run: echo "Some city records are available."
+      - name: City pages unavailable
+        if: steps.sources.outputs.count == '0'
+        run: echo "Retain checked snapshots and use the independent municipal index."
