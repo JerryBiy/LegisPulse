@@ -74,11 +74,19 @@ test("a task preserves its selected question, document and page, including after
   assert.equal(followUp({...source,visibility:"workspace"},{analysis}),null);
 });
 
+test("the longest Legivo question fits in a cited task without shortening",()=>{
+  const analysis="How will schools test alerts with emergency responders? ".repeat(16).slice(0,679)+"?";
+  const result=followUp(source,{label:"Question",page:47,analysis});
+  assert.ok(result.title.endsWith(analysis));
+  assert.equal(result.original,"");
+  assert.equal(taskSource(result.title).page,"47");
+});
+
 test("long highlights make the original available for review and never invent a source",()=>{
-  const analysis="A long highlight from a committee brief. ".repeat(10);
+  const analysis="A long highlight from a committee brief. ".repeat(25);
   const result=followUp({...source,url:"https://example.org/20252026/238529"},{label:"Issue",page:4,analysis});
   assert.match(result.title,/^HB 268 · p\. 4 · Review .*…$/);
-  assert.ok(result.title.length<=180);
+  assert.ok(result.title.length<=800);
   assert.equal(result.original,analysis.trim());
   assert.equal(taskSource(result.title),null);
 });

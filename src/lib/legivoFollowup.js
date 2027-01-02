@@ -2,7 +2,7 @@ import { billLabel, normalizeBill } from "./legivoEvidence.js";
 
 const prefix = "https://www.legis.ga.gov/api/legislation/document/";
 const documentPath = /^\d{4}(?:\d{4}|(?:EX|SP)[A-Z0-9]{0,4})\/[1-9]\d{0,11}$/;
-const taskLimit = 180;
+export const taskLimit = 800;
 
 // The task schema stores one editable title. Keep its bill, page and official
 // document together so the citation can still be opened on a later visit.

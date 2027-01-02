@@ -10,6 +10,7 @@ import {
   SelectValue,
 } from "@/components/ui/select.jsx";
 import { Input } from "@/components/ui/input";
+import { billInQuestion } from "@/lib/legivoEvidence";
 import { Filter, Search, RefreshCw } from "lucide-react";
 
 export default function BillFilters({ filters, onFilterChange, billCounts }) {
@@ -138,7 +139,8 @@ export default function BillFilters({ filters, onFilterChange, billCounts }) {
           {/* Result Summary */}
           <div className="flex flex-wrap gap-2 items-center pt-2 border-t border-slate-100">
             <Badge variant="outline" className="text-slate-700">
-              {billCounts?.total || 0} {billCounts?.total===1?"bill":"bills"}
+              {billCounts?.total || 0} {filters.search?.trim()&&!billInQuestion(filters.search)?
+                billCounts?.total===1?"list match":"list matches":billCounts?.total===1?"bill":"bills"}
             </Badge>
             {billCounts?.house > 0 && (
               <Badge variant="outline" className="bg-blue-50 text-blue-700">

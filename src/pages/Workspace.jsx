@@ -2,7 +2,7 @@ import { useState } from "react"
 import { Link, useLocation, useSearchParams } from "react-router-dom"
 import { ClipboardList, ListChecks } from "lucide-react"
 import { billInQuestion, billLabel, normalizeBill, safeSource } from "@/lib/legivoEvidence"
-import { taskSource } from "@/lib/legivoFollowup"
+import { taskSource, taskLimit } from "@/lib/legivoFollowup"
 import { currentScope } from "@/lib/supabase"
 import VersionReview from "@/components/bills/VersionReview"
 import { date, field, labels, link, panel, primary, secondary, WorkflowPage } from "@/components/workflows/Common"
@@ -35,14 +35,14 @@ function Tasks({ data, save, selectedTask, draft, bill, selected, followUp }) {
     </div>
     <form className="space-y-3" onSubmit={add}>
       <label className="block">New task
-        <TitleField rows={followUp ? 4 : undefined} id="new-workspace-task" className={field} value={title} required maxLength={180} placeholder="Prepare a hearing checklist" onChange={e => setTitle(e.target.value)} />
+        <TitleField rows={followUp ? 4 : undefined} id="new-workspace-task" className={field} value={title} required maxLength={taskLimit} placeholder="Prepare a hearing checklist" onChange={e => setTitle(e.target.value)} />
       </label>
       {followUp?.original && title === followUp.title && <details className="text-xs leading-5 text-slate-600">
-        <summary className="cursor-pointer">Shortened to fit 180 characters · Show original</summary>
+        <summary className="cursor-pointer">Shortened to fit {taskLimit} characters · Show original</summary>
         <p className="break-words">{followUp.original}</p>
       </details>}
       <TaskSource title={title}/>
-      {draft && <button type="button" className={link} onClick={() => {setTitle(("Follow up · " + draft.title).slice(0,180));document.getElementById("new-workspace-task")?.focus()}}>Use draft title</button>}
+      {draft && <button type="button" className={link} onClick={() => {setTitle(("Follow up · " + draft.title).slice(0,taskLimit));document.getElementById("new-workspace-task")?.focus()}}>Use draft title</button>}
       <label className="block">Due date and time <span className="text-xs">(local, optional)</span>
         <input className={field + " min-w-0"} type="datetime-local" value={time} onChange={e => setTime(e.target.value)} />
       </label>

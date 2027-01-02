@@ -120,7 +120,7 @@ module.exports = async function analyst({server,page,go,click,expect,shot,uid,re
 
   // A selected question can be edited before saving. The page remains
   // available from the task list, without putting question text into the URL.
-  const question='How will schools test alerts with emergency responders?'
+  const question='What capabilities and coordination standards will schools use to determine whether a mobile panic alert system meets this provision in each school?'
   const pdf='https://www.legis.ga.gov/api/legislation/document/20252026/100001'
   await page.route('**/api/legivo',async route=>{
     const {selected}=route.request().postDataJSON()

@@ -117,13 +117,21 @@ export function extractReview(row,question=""){
 export function purposeEntries(passages){
   const clauses=[];
   for(const p of passages){
-    for(const match of p.text.matchAll(/(?:^|; )to ((?:require|allow|establish|prohibit|create|provide|authorize|revise|repeal|extend|designate|increase|reduce|recognize|commend|urge|amend)\b[^;]{24,330})(?=;|\.$)/gi)){
+    // Georgia frequently introduces the principal change after a long
+    // "To amend ... so as to ..." preamble. Keep that operative clause.
+    for(const match of p.text.matchAll(/(?:^|; |\bso as )to ((?:require|allow|establish|prohibit|create|provide|authorize|revise|repeal|extend|designate|increase|reduce|recognize|commend|urge|amend(?![^;]*\bso as to\b))\b[^;]{24,330})(?=;|\.$)/gi)){
       const phrase=match[1];
       // Captions can start with "provide a ...", then list procedural clauses.
       // Do not let a stock compliance clause stand in for the proposal.
       if(/related matters|effective date|conforming changes|so as to|statutory construction|^provide for (?:compliance with constitutional requirements|definitions?\b|applicability\b)|\bsuch\b|\bthereof\b/i.test(phrase))continue;
       clauses.push({p,phrase});
     }
+  }
+  // Prefer a concrete action to a generic "provide for" preface when both
+  // are available, preserving the order of the remaining subjects.
+  if(/^provide for /i.test(clauses[0]?.phrase)){
+    const first=clauses.findIndex(c=>/^(?:require|allow|establish|prohibit|create|authorize|revise|increase|reduce)\b/i.test(c.phrase));
+    if(first>0)clauses.unshift(...clauses.splice(first,1));
   }
   const chosen=sample(clauses,3);
   if(chosen.length)return chosen.map(({p,phrase})=>({

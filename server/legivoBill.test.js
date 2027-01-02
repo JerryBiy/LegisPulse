@@ -353,3 +353,12 @@ test("a private search, an absent document or a mismatched bill cannot be sent t
   assert.equal((await run()).status,403);
   assert.deepEqual(calls,[]);
 });
+
+test("The principal change in a Georgia amending bill precedes its procedural clauses",()=>{
+  const text="To amend Chapter 2 of Title 21 of the Official Code of Georgia Annotated, relating to elections, "+
+    "so as to establish the Election Equipment Specifications and Standards Committee to prepare recommendations for election equipment; "+
+    "to provide for membership and duties; to provide for reporting; to provide for input from certain stakeholders.";
+  const [first]=purposeEntries([{page:1,text}]);
+  assert.match(first.analysis,/would establish the Election Equipment/);
+  assert.equal(first.quote,text);
+});
