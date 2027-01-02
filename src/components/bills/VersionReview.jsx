@@ -1,4 +1,5 @@
-import {useState,useEffect} from 'react'
+import {useTextChanges, ChangeHint, DocumentText} from "./TextChanges"
+import {useState} from 'react'
 import {useQuery} from '@tanstack/react-query'
 import {Link} from 'react-router-dom'
 import {useWorkspace} from '@/lib/WorkspaceContext'
@@ -7,7 +8,6 @@ import {safeSource} from '@/lib/legivoEvidence'
 
 function Pair({row}) {
   const {selected:s}=useWorkspace()
-  const [delta,setDelta]=useState(null)
   const {data,isLoading,isError}=useQuery({
     queryKey:['version-pair',s.state,s.session_id,row.previous_id,row.current_id],
     queryFn:async()=>{
@@ -22,32 +22,16 @@ function Pair({row}) {
     }
   })
   const ordered=row.outcome==='changed'
-  useEffect(()=>{
-    if(!data || !ordered)return
-    const [previous,current]=data.map(d=>d.content)
-    if(previous.length+current.length>400000){setDelta(false);return}
-    const worker=new Worker(new URL('../../services/compare.worker.js',import.meta.url),{type:'module'})
-    const stop=()=>{worker.terminate();setDelta(false)}
-    const timer=window.setTimeout(stop,4500)
-    worker.onerror=()=>{clearTimeout(timer);stop()}
-    worker.onmessage=e=>{clearTimeout(timer);setDelta(e.data.length<12000?e.data:false);worker.terminate()}
-    worker.postMessage({previous,current})
-    return ()=>{clearTimeout(timer);worker.terminate()}
-  },[data,ordered])
+  const delta=useTextChanges(data?.[0]?.content,data?.[1]?.content,ordered)
   if(isLoading)return <p role="status">Retrieving both texts…</p>
   if(isError || !data)return <p role="alert">Both source texts are required. Comparison unavailable.</p>
   return <div className="mt-3 space-y-3 text-sm">
-    <p>{!ordered?'Date or sequence is ambiguous. Verify both records before inferring a change.':delta===false?
-      'Highlighting unavailable for this document size or complexity. Review the originals.':delta?
-      'Removed text is struck through. Insertions are underlined. Check formatting against the originals.':'Comparing extracted text…'}</p>
+    <ChangeHint ordered={ordered} delta={delta}/>
     <div className="grid gap-4 lg:grid-cols-2">{data.map((v,i)=><article key={v.id} className="min-w-0 rounded-lg border bg-white p-3">
       <p className="font-semibold">{ordered?(i?'Current':'Previous'):'Document '+(i+1)} · {v.lc||'LC unavailable'} · {v.issued||'Date unknown'}</p>
       <p className="mb-2 break-words">{v.chamber} · {v.external_id} · {safeSource(v.source_url)&&<a className="text-blue-800 underline" href={safeSource(v.source_url)} target="_blank" rel="noopener noreferrer">Original</a>}
         {' · '}<Link className="text-blue-800 underline" to={'/Knowledge?bill='+row.bill_number+'&version='+v.id}>Source details</Link></p>
-      <div tabIndex={0} className="max-h-80 overflow-auto whitespace-pre-wrap break-words leading-relaxed">
-        {delta?delta.map(([op,body],key)=>op===0?body:op===1?(i?<ins key={key} className="bg-emerald-100">{body}</ins>:null):
-          (i?null:<del key={key} className="bg-red-100">{body}</del>)):v.content}
-      </div>
+      <DocumentText content={v.content} delta={delta} side={i}/>
     </article>)}</div>
     <Link className="inline-block font-semibold text-blue-800 underline" to={'/Legivo?intent=compare&bill='+row.bill_number+'&sessionId='+s.session_id}>Prepare a version brief</Link>
   </div>

@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import BillLookup, { useBillCatalog } from "./BillLookup";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowUp, BookOpen, Check, Download, History, Loader2, Pencil, Save, SlidersHorizontal, ThumbsDown, ThumbsUp, Trash2 } from "lucide-react";
 import { useWorkspace } from "@/lib/WorkspaceContext";
@@ -7,7 +9,7 @@ import { supabase } from "@/lib/supabase";
 import { actionClass, dateText, fieldClass, linkClass, locationFields, prepareDraft, useRevalidate } from "@/lib/legivo";
 import { billLabel, billsInQuestion, intents, normalizeBill, questionTerms, specialist } from "@/lib/legivoEvidence";
 import { tasks } from "@/lib/legivoTasks";
-import AutomaticNotes, {downloadNotes} from "./AutomaticNotes";
+import AutomaticNotes, {downloadNotes,useAutomaticMeetings} from "./AutomaticNotes";
 import RecordingPicker from "./RecordingPicker";
 import MeetingReview from "./MeetingReview";
 import BillReview from "./BillReview";
@@ -34,17 +36,21 @@ function reviewLabel(record) {
   return "Draft from source excerpts";
 }
 
-export default function LegivoPanel({bill="",meeting="",version="",from="",intent="",q="",full=false}) {
+export default function LegivoPanel({bill="",meeting="",version="",video="",from="",intent="",q="",full=false}) {
   const {selected,sessions}=useWorkspace();
   const session=sessions.find(s=>Number(s.session_id)===Number(selected.session_id));
   const [task,setTask]=useState(initialTask(intent,meeting));
-  const [question,setQuestion]=useState(q);
+  const input=useRef(null);
+  const startWithBill=["research","brief"].includes(task)&&normalizeBill(bill);
+  const [question,setQuestion]=useState(()=>startWithBill&&!billsInQuestion(q).includes(startWithBill)?
+    [billLabel(startWithBill),q].filter(Boolean).join(" "):q);
   const [filters,setFilters]=useState(()=>{
     const notes=initialTask(intent,meeting)==="meeting";
-    return {bill:notes?"":bill,meeting:notes?meeting:"",version:notes?"":version,
+    return {bill:notes||startWithBill?"":bill,meeting:notes?meeting:"",version:notes?"":version,
       scope:notes&&meeting&&!meeting.startsWith("meeting:")?"workspace":"official",query:""};
   });
   const [options,setOptions]=useState(false);
+  const [browse,setBrowse]=useState(false);
   const [editing,setEditing]=useState(false);
   const [record,setRecord]=useState(null);
   const [body,setBody]=useState("");
@@ -73,6 +79,14 @@ export default function LegivoPanel({bill="",meeting="",version="",from="",inten
     setFilters({bill:"",meeting:id,scope,version:"",query:""});
     return true;
   }
+  function setBill(value){
+    if(!replaceAllowed())return;
+    clear();setProblem("");
+    setFilters(prev=>({...prev,bill:"",version:"",query:""}));
+    const followup=value&&question.includes("?")?question.trim():"";
+    setQuestion([billLabel(value),followup].filter(Boolean).join(" ").slice(0,1800));
+    input.current?.focus();
+  }
   function switchTask(next){
     if(task===next||!replaceAllowed())return;
     if(notes||next==="meeting"){
@@ -80,10 +94,10 @@ export default function LegivoPanel({bill="",meeting="",version="",from="",inten
       setQuestion("");
     }else{
       const number=normalizeBill(filters.bill)||billsInQuestion(question)[0];
-      setQuestion(number&&!filters.bill?billLabel(number):"");
-      setFilters(prev=>({...prev,meeting:"",query:""}));
+      setQuestion(number?billLabel(number):question);
+      setFilters(prev=>({...prev,bill:"",meeting:"",query:""}));
     }
-    clear();setProblem("");setTask(next);setOptions(false);
+    clear();setProblem("");setTask(next);setOptions(false);setBrowse(false);
   }
   async function perform(action,work){
     if(busy)return;
@@ -95,18 +109,45 @@ export default function LegivoPanel({bill="",meeting="",version="",from="",inten
   function replaceAllowed(){
     return !record?.text || (body===record.text&&title===record.title) || window.confirm("Replace the unsaved edits in this draft?");
   }
+  function changeQuestion(value){
+    if(!replaceAllowed())return;
+    clear();setProblem("");
+    if(filters.version&&number&&!billsInQuestion(value).includes(number))
+      setFilters(prev=>({...prev,version:""}));
+    setQuestion(value);
+  }
+  function searchFromKeyboard(event){
+    if(notes||event.key!=="Enter"||event.shiftKey||event.nativeEvent.isComposing)return;
+    event.preventDefault();
+    const form=event.currentTarget.form;
+    if(topic){
+      const choices=form.querySelectorAll("[data-bill-choice]");
+      if(choices.length===1)setBill(choices[0].dataset.billChoice);
+      else choices[0]?.focus();
+    }else if(question.trim()){
+      // A keyboard search always requests the free source view.
+      form.requestSubmit();
+    }
+  }
+  function clearFilters(){
+    if(!replaceAllowed())return;
+    clear();setProblem("");
+    if(!publicOnly)setQuestion("");
+    setFilters({scope:"official",bill:"",version:"",meeting:"",query:""});
+  }
   function run(event) {
     event.preventDefault();
+    if(emptySession||(topic&&task==="brief"))return;
     const allowAI=filters.scope==="official"&&event.nativeEvent.submitter?.value==="ai";
     perform("search",async()=>{
       const query=filters.query.trim();
       const mentioned=notes?[]:billsInQuestion(question);
       const number=notes?null:normalizeBill(filters.bill)||mentioned[0];
       if(notes&&!filters.meeting)throw Error("Select a meeting with a transcript.");
-      if(task==="brief"&&!number)throw Error("Enter a bill number for your committee brief, such as HB 268.");
+      if(task==="brief"&&filters.scope==="official"&&!number)throw Error("Enter a bill number for your committee brief, such as HB 268.");
       if(task==="research"&&filters.version&&!number)throw Error("Enter the bill number for this version.");
       if(filters.bill.trim()&&!normalizeBill(filters.bill))throw Error("Enter a Georgia bill number such as HB 10.");
-      if(mentioned.some(n=>n!==number))throw Error("Search one bill at a time. Change the bill under Options or update your question.");
+      if(mentioned.some(n=>n!==number))throw Error("Enter one bill number at a time. To compare bills, open Compare versions.");
       if(!number&&!filters.meeting.trim()&&!filters.version.trim()&&!query&&!question.trim())
         throw Error("Enter a Georgia bill number or topic to begin.");
       const lookup=notes?{scope:filters.scope,bill:"",meeting:filters.meeting,version:"",query:""}:{
@@ -169,8 +210,16 @@ export default function LegivoPanel({bill="",meeting="",version="",from="",inten
   const context=notes?[]:[billLabel(filters.bill),filters.version,filters.meeting&&"Meeting "+filters.meeting,filters.query,
     !publicOnly&&(filters.scope==="workspace"?"Workspace only":"Public and workspace")].filter(Boolean);
   const example=Number(selected.session_id)===2167?"HB 268":"HB 1";
+  const broadcasts=useAutomaticMeetings(notes&&publicOnly&&!filters.meeting?selected.session_id:null,/^[1-9][0-9]{5,14}$/.test(video)?video:"");
+  const showArchive=browse||filters.meeting||!publicOnly||(!broadcasts.isLoading&&!broadcasts.data?.length);
   const hasRecording=filters.meeting.startsWith(publicOnly?"meeting:":"capture:");
-  const topic=task==="research"&&publicOnly&&!filters.bill&&!filters.version&&question.trim()&&!billsInQuestion(question).length;
+  const lookup=!!chosen&&!notes&&publicOnly;
+  const number=normalizeBill(filters.bill)||billsInQuestion(question)[0]||"";
+  const catalog=useBillCatalog(lookup,number||question);
+  const emptySession=lookup&&session?.bill_count===0&&!catalog.isError&&!catalog.data?.length;
+  const topic=lookup&&!number&&!!question.trim();
+  const resultBill=normalizeBill(record?.filters?.bill);
+  const next=resultBill?new URLSearchParams({bill:resultBill,sessionId:String(selected.session_id),state:selected.state}):null;
   const preview=record?.review&&body===record.text&&title===record.title;
   return <section className="space-y-4 text-slate-900">
     <form className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm focus-within:border-teal-500 sm:p-5" onSubmit={run}>
@@ -182,48 +231,52 @@ export default function LegivoPanel({bill="",meeting="",version="",from="",inten
             onClick={()=>switchTask(id)}>{t.name}</button>)}
         </div>
         <p className="text-sm leading-5 text-slate-600">{chosen?chosen.hint:intents[task]+" · "+specialist(task)}</p>
-        {notes&&<RecordingPicker selected={selected} filters={filters} choose={chooseRecording}/>}
+        {notes&&(showArchive?<RecordingPicker selected={selected} filters={filters} choose={chooseRecording}/>:<button type="button" className={linkClass} onClick={()=>setBrowse(true)}>Find another recording</button>)}
         {context.length>0&&<button type="button" className="block max-w-full truncate text-left text-xs font-semibold text-teal-800 hover:underline"
           onClick={()=>setOptions(true)}>{context.join(" · ")} · Change</button>}
         {(!notes||publicOnly&&hasRecording)&&<label className="block">
           <span className="sr-only">{notes?"Question about transcript":"Bill number or question"}</span>
-          <textarea className="block min-h-16 w-full resize-y border-none bg-transparent px-0 py-1 text-base leading-6 text-slate-900 outline-none placeholder:text-slate-500 focus:ring-0"
-            rows={notes?1:2} maxLength={1800} value={question} onChange={e=>{if(replaceAllowed()){clear();setProblem("");setQuestion(e.target.value)}}}
+          <textarea ref={input} className="block w-full resize-y rounded-xl border border-slate-300 bg-white px-3 py-3 text-base leading-6 text-slate-900 outline-none placeholder:text-slate-500 focus:border-teal-600 focus:ring-2 focus:ring-teal-100"
+            rows={notes?1:2} onKeyDown={searchFromKeyboard} maxLength={1800} value={question} onChange={e=>changeQuestion(e.target.value)}
             placeholder={notes?"Optional question about this meeting for AI":filters.bill?"Ask about "+billLabel(filters.bill)+" or leave blank":
-              "Enter a bill number, e.g. "+example+", or ask about a bill…"}/>
+              publicOnly?"Bill number, topic or question, e.g. "+example+" or school safety":"Search your workspace"}/>
         </label>}
+        {lookup&&!record?.text&&!busy&&<BillLookup key={question} bills={catalog} number={number} question={question} intent={task} choose={setBill} reset={()=>setBill("")}/>}
         {options&&<div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
           <Filters filters={filters} change={change} billOnly={!!chosen}/>
           {(!chosen||!publicOnly)&&<label className="block text-xs font-medium text-slate-700">Narrow to passages about
             <input className={fieldClass} maxLength={180} value={filters.query} onChange={e=>change("query",e.target.value)} placeholder="Optional keywords"/>
           </label>}
-          <button type="button" className={linkClass} onClick={()=>chooseRecording("","official")}>Clear filters</button>
+          <button type="button" className={linkClass} onClick={clearFilters}>Clear filters</button>
         </div>}
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-3 border-t border-slate-100 pt-3">
+        {(!notes||hasRecording)&&<div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-3 border-t border-slate-100 pt-3">
           {!notes&&<div className="flex flex-wrap items-center gap-3 text-sm">
             <button type="button" className={"inline-flex items-center gap-1.5 rounded-md py-2 font-medium hover:text-teal-800 "+(options?"text-teal-800":"text-slate-600")}
               onClick={()=>setOptions(!options)} aria-expanded={options}><SlidersHorizontal size={15}/>Options</button>
-            {chosen&&!filters.bill&&!filters.version&&!question&&session?.bill_count>0&&<button type="button" className={linkClass}
+            {lookup&&!filters.bill&&!filters.version&&!question&&session?.bill_count>0&&<button type="button" className={linkClass}
               onClick={()=>{if(replaceAllowed()){clear();setQuestion(example);setProblem("")}}}>Try {example}</button>}
           </div>}
-          <div className="ml-auto flex flex-wrap items-center justify-end gap-3">
-            <button type="submit" value="sources" disabled={notes&&!hasRecording} className={publicOnly&&!notes&&!topic?
+          {emptySession?<Link className={linkClass} to="/Dashboard">Check for new bills</Link>:
+            topic&&task==="research"?<button type="submit" className={linkClass} value="sources">Search source text</button>:
+            topic?<span role="status" className="text-xs text-slate-600">Choose a bill to continue</span>:
+            <div className="ml-auto flex flex-wrap items-center justify-end gap-3">
+            <button type="submit" value="sources" disabled={lookup&&!number} className={publicOnly&&!notes?
               "inline-flex items-center gap-1.5 py-2 text-sm font-medium text-slate-600 hover:text-teal-800":actionClass}>
-              <BookOpen size={16}/>{notes?"Get notes":topic?"Find bills":publicOnly?"Sources only":"Find sources"}
+              <BookOpen size={16}/>{notes?"Get notes":publicOnly?"Sources only":"Find sources"}
             </button>
-            {publicOnly&&!topic&&(!notes||hasRecording)&&<button type="submit" value="ai"
+            {publicOnly&&<button type="submit" value="ai" disabled={lookup&&!number}
               className={notes?linkClass:actionClass+" py-2.5"}>
               {busy==="search"?<Loader2 size={16} className="animate-spin"/>:<ArrowUp size={17}/>}{chosen?.action||"Ask Legivo"}
             </button>}
-          </div>
-        </div>
+          </div>}
+        </div>}
       </fieldset>
     </form>
-    {(!notes||hasRecording)&&<p className="px-1 text-xs leading-5 text-slate-600">{publicOnly?
-      topic?"Choose a bill from the results to summarize its text.":notes?"Get notes is free. Optional AI uses your question, profile and public excerpts. Charges may apply.":
-      "AI uses your question, work profile and public excerpts. Keep private details out.":
+    {!emptySession&&!topic&&(!notes||hasRecording)&&<p className="px-1 text-xs leading-5 text-slate-600">{publicOnly?
+      notes?"Get notes is free. Optional AI uses your question, profile and public excerpts. Charges may apply.":
+      "Press Enter for free sources. "+(chosen?.action||"Ask Legivo")+" uses AI with your question, work profile and public excerpts. Keep private details out.":
       "Workspace sources stay private. AI is off."}</p>}
-    {notes&&publicOnly&&!record&&!busy&&<AutomaticNotes sessionId={selected.session_id}/>}
+    {notes&&publicOnly&&!hasRecording&&!record&&!busy&&<AutomaticNotes sessionId={selected.session_id} video={video}/>}
     {problem&&<p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-900">{problem}</p>}
     {notice&&<p role="status" className="rounded-lg bg-teal-50 p-3 text-sm text-teal-900">{notice}</p>}
     {busy==="search"&&<p role="status" className={card+" flex items-center gap-2 text-sm"}>
@@ -241,6 +294,11 @@ export default function LegivoPanel({bill="",meeting="",version="",from="",inten
         <h2 className="font-semibold">{title}</h2>
         <div className="whitespace-pre-wrap text-sm leading-6 [overflow-wrap:anywhere]">{body}</div>
       </div>}
+      {next&&<nav aria-label="Next steps for this bill" className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
+        <Link className={linkClass} to={"/Dashboard?"+next}>Open bill</Link>
+        <Link className={linkClass} to={"/Comparison?"+next}>Compare versions</Link>
+        <Link className={linkClass} to={"/Workspace?"+next}>Create task</Link>
+      </nav>}
       <footer className="flex flex-wrap items-center gap-3 border-t border-slate-200 pt-4">
         {!!record.refs.length&&<button className={actionClass} onClick={save} disabled={!!busy||!title.trim()||!body.trim()||body.length>50000}>
           <Save size={16}/>{record.saved?"Save new revision":"Save privately"}</button>}

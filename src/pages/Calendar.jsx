@@ -1,3 +1,4 @@
+import { GeorgiaAvailability } from "@/components/legislative/SessionChoices";
 import { useState, useMemo, useCallback, useRef, useEffect } from "react";
 import { flushSync } from "react-dom";
 import { useNavigate } from "react-router-dom";
@@ -358,11 +359,11 @@ export default function CalendarPage() {
     const now = new Date();
     const nextDate = savedPosition?.monthDate
       ? savedPosition.monthDate
-      : selectedSessionStartYear &&
-          (now.getFullYear() < selectedSessionStartYear ||
-            now.getFullYear() > selectedSessionEndYear)
+      : selectedSessionStartYear && now.getFullYear() < selectedSessionStartYear
         ? new Date(selectedSessionStartYear, 0, 1)
-        : now;
+        : selectedSessionEndYear && now.getFullYear() > selectedSessionEndYear
+          ? new Date(selectedSessionEndYear, 11, 1)
+          : now;
     setCurrentDate(nextDate);
     setFocusedMonthDate(startOfMonth(nextDate));
     setScrollMonthLabel(format(nextDate, "MMMM yyyy"));
@@ -1311,8 +1312,7 @@ export default function CalendarPage() {
         </p>}
         {showLegislative && providerSessionError && (
           <div className="mx-4 mt-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950 sm:mx-6">
-            Committee meetings are unavailable for this session because the
-            official Georgia Legislature session could not be matched safely. {providerSessionError.message}
+            <GeorgiaAvailability error={providerSessionError} section="Committee meetings"/>
           </div>
         )}
 

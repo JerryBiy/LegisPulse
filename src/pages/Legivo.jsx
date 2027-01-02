@@ -21,6 +21,6 @@ export default function Legivo(){
     {mismatch?<p role="alert" className="rounded-lg bg-amber-50 p-4 text-sm text-amber-950">
       This link belongs to another jurisdiction or session. Select its Georgia session above or <Link to="/Legivo" className="underline">start fresh</Link>.
     </p>:<LegivoPanel key={params.toString()} full bill={arg("bill",24)} version={arg("version",120)}
-      meeting={arg("meeting",200)||arg("meetingId",200)} q={arg("q",1800)} from={arg("from",60)} intent={arg("intent",24)}/>}
+      video={arg("video",15)} meeting={arg("meeting",200)||arg("meetingId",200)} q={arg("q",1800)} from={arg("from",60)} intent={arg("intent",24)}/>}
   </div>;
 }

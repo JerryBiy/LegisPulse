@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, Download, Radio } from "lucide-react";
@@ -45,30 +46,37 @@ function Publication({item}){
   </div>;
 }
 
-export default function AutomaticNotes({sessionId}){
-  const [opened,setOpened]=useState("");
-  const [filter,setFilter]=useState("");
-  const [limit,setLimit]=useState(4);
+export function useAutomaticMeetings(sessionId,focus=""){
   const key=currentScope();
-  const {data=[],isError,isLoading,refetch}=useQuery({
-    queryKey:["legivo","automatic-meetings",key,sessionId],
+  return useQuery({
+    queryKey:["legivo","automatic-meetings",key,sessionId,focus],
     enabled:!!key&&!!sessionId,
     queryFn:async()=>{
-      const {data,error}=await supabase.from("ga_meeting_briefs")
+      const query=supabase.from("ga_meeting_briefs")
         .select("video_id,session_id,title,meeting_date,chamber,status,updated_at")
         .eq("session_id",sessionId).order("meeting_date",{ascending:false}).order("updated_at",{ascending:false}).limit(500);
+      const {data,error}=await (focus?query.eq("video_id",focus):query);
       if(error||key!==currentScope())throw Error("Automatic notes unavailable.");
       return data.sort((a,b)=>Number(b.status==="live")-Number(a.status==="live"));
     },retry:1,refetchInterval:120000,refetchOnWindowFocus:true,staleTime:30000,gcTime:0
   });
+}
+
+export default function AutomaticNotes({sessionId,video=""}){
+  const focus=/^[1-9][0-9]{5,14}$/.test(video)?video:"";
+  const [opened,setOpened]=useState(focus);
+  const [filter,setFilter]=useState("");
+  const [limit,setLimit]=useState(4);
+  const {data=[],isError,isLoading,refetch}=useAutomaticMeetings(sessionId,focus);
   if(isError)return <button type="button" className={linkClass} onClick={()=>refetch()}>Automatic notes unavailable · Retry</button>;
   if(isLoading||!sessionId)return null;
   if(!data.length)return <p className="rounded-lg border border-slate-200 bg-white p-3 text-sm text-slate-600">
-    Automatic notes will appear here when a broadcast is available for this session.
+    {focus?"These notes are unavailable in this session.":"Automatic notes will appear here when a broadcast is available for this session."}
   </p>;
   const rows=data.filter(item=>(item.meeting_date+" "+item.chamber+" "+item.title).toLowerCase().includes(filter.trim().toLowerCase()));
   return <section className="rounded-xl border border-slate-200 bg-white p-4 text-slate-900">
     <h2 className="flex items-center gap-2 font-semibold"><Radio size={17} className="text-teal-700"/>Automatic meeting notes</h2>
+    {focus&&<Link className={linkClass} to={"/Legivo?intent=meeting&sessionId="+sessionId}>All meeting notes</Link>}
     <p className="my-1 text-xs leading-5 text-slate-600">Open a Georgia broadcast to read its latest notes. No AI credits needed.</p>
     {data.length>4&&<input className={fieldClass+" mb-2"} type="search" aria-label="Filter automatic notes" placeholder="Search notes by meeting or date" value={filter} onChange={e=>{setFilter(e.target.value);setLimit(4)}}/>}
     {rows.slice(0,limit).map(item=><div key={item.video_id} className="border-b border-slate-100 last:border-0">

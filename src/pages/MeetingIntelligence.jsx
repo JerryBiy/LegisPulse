@@ -1,3 +1,4 @@
+import { GeorgiaAvailability } from "@/components/legislative/SessionChoices";
 import React, { useState, useMemo, useEffect, useRef, useCallback } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/apiClient";
@@ -468,8 +469,7 @@ export default function MeetingIntelligence() {
 
         {providerSessionError && (
           <div className="text-sm text-amber-950 bg-amber-50 border border-amber-300 rounded-lg p-3">
-            Official meeting data is unavailable because this session could not
-            be matched safely to the Georgia Legislature. {providerSessionError.message}
+            <GeorgiaAvailability error={providerSessionError} section="Official meetings"/>
           </div>
         )}
 

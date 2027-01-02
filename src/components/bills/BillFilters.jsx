@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -13,16 +13,18 @@ import { Input } from "@/components/ui/input";
 import { Filter, Search, RefreshCw } from "lucide-react";
 
 export default function BillFilters({ filters, onFilterChange, billCounts }) {
+  const [expanded,setExpanded] = useState(false);
+  const count = [filters.chamber,filters.status,filters.bill_type].filter(Boolean).length;
   return (
     <Card className="bg-white border-slate-200">
-      <CardContent className="p-6">
+      <CardContent className="p-4">
         <div className="flex flex-col space-y-4">
           {/* Search and New Bills Button */}
-          <div className="flex flex-col md:flex-row gap-4">
-            <div className="flex-1 relative">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="min-w-32 flex-1 relative">
               <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-slate-400 w-4 h-4" />
               <Input
-                aria-label="Search bills by number, title or sponsor" placeholder="Number, title or sponsor"
+                type="search" aria-label="Search bills by number, title or sponsor" placeholder="Bill number, topic or sponsor"
                 value={filters.search || ""}
                 onChange={(e) =>
                   onFilterChange({ ...filters, search: e.target.value })
@@ -30,17 +32,12 @@ export default function BillFilters({ filters, onFilterChange, billCounts }) {
                 className="pl-10 border-slate-200 focus:border-blue-500 focus:ring-blue-500"
               />
             </div>
+            <Button type="button" variant="outline" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>
+              <Filter className="h-4 w-4" />Filters{count>0?" ("+count+")":""}
+            </Button>
           </div>
 
-          {/* Filter Controls */}
-          <div className="flex flex-wrap gap-4 items-center">
-            <div className="flex items-center gap-2">
-              <Filter className="w-4 h-4 text-slate-500" />
-              <span className="text-sm font-medium text-slate-700">
-                Filters:
-              </span>
-            </div>
-
+          {expanded && <div className="flex flex-wrap gap-3 items-center">
             <Select
               value={filters.chamber || "all"}
               onValueChange={(value) =>
@@ -50,7 +47,7 @@ export default function BillFilters({ filters, onFilterChange, billCounts }) {
                 })
               }
             >
-              <SelectTrigger className="w-32 border-slate-200">
+              <SelectTrigger aria-label="Chamber" className="w-32 border-slate-200">
                 <SelectValue placeholder="Chamber" />
               </SelectTrigger>
               <SelectContent>
@@ -69,7 +66,7 @@ export default function BillFilters({ filters, onFilterChange, billCounts }) {
                 })
               }
             >
-              <SelectTrigger className="w-40 border-slate-200">
+              <SelectTrigger aria-label="Bill type" className="w-40 border-slate-200">
                 <SelectValue placeholder="Type" />
               </SelectTrigger>
               <SelectContent>
@@ -88,7 +85,7 @@ export default function BillFilters({ filters, onFilterChange, billCounts }) {
                 })
               }
             >
-              <SelectTrigger className="w-44 border-slate-200">
+              <SelectTrigger aria-label="Bill status" className="w-44 border-slate-200">
                 <SelectValue placeholder="Status" />
               </SelectTrigger>
               <SelectContent>
@@ -136,13 +133,12 @@ export default function BillFilters({ filters, onFilterChange, billCounts }) {
               <RefreshCw className="w-4 h-4 mr-2" />
               Clear
             </Button>
-          </div>
+          </div>}
 
           {/* Result Summary */}
           <div className="flex flex-wrap gap-2 items-center pt-2 border-t border-slate-100">
-            <span className="text-sm text-slate-600">Showing:</span>
             <Badge variant="outline" className="text-slate-700">
-              {billCounts?.total || 0} total bills
+              {billCounts?.total || 0} {billCounts?.total===1?"bill":"bills"}
             </Badge>
             {billCounts?.house > 0 && (
               <Badge variant="outline" className="bg-blue-50 text-blue-700">

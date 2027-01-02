@@ -1,3 +1,5 @@
+import { sessionCaption } from "@/components/experience/priorities";
+import { useLegislativeSession } from "@/lib/LegislativeSessionContext";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
@@ -107,6 +109,7 @@ function Documents({onChange}) {
 }
 
 export default function Knowledge() {
+  const {selectedSession}=useLegislativeSession();
   const {selected,team}=useWorkspace();
   const [params]=useSearchParams();
   const [filters,setFilters]=useState(empty);
@@ -151,18 +154,21 @@ export default function Knowledge() {
   return <div className="mx-auto max-w-6xl space-y-5 px-4 py-6 text-slate-900 sm:px-6">
     <header className="flex flex-wrap items-center justify-between gap-3">
       <div><h1 className="text-2xl font-semibold tracking-tight">Knowledge library</h1>
-        <p className="mt-1 text-sm text-slate-600">{team?.name||"Personal"} · Georgia session {selected.session_id}</p>
+        <p className="mt-1 text-sm text-slate-600">{team?.name||"Personal"} · {sessionCaption(selectedSession)}</p>
       </div>
       <Link to="/Legivo" className={linkClass}>Open Legivo <ArrowRight size={16}/></Link>
     </header>
-    <Health health={health}/>
+
     <div className="grid items-start gap-5 lg:grid-cols-[340px_minmax(0,1fr)]">
       <div className="min-w-0 space-y-4">
         <form className={card+" space-y-4"} onSubmit={run}>
-          <label className="block text-sm font-semibold">Keywords
-            <input className={fieldClass} maxLength={180} type="search" value={filters.query} placeholder="Committee, topic or language" onChange={e=>change("query",e.target.value)}/>
+          <label className="block text-sm font-semibold">Bill number or keywords
+            <input className={fieldClass} maxLength={180} type="search" value={filters.query} placeholder="HB 268, committee or topic" onChange={e=>change("query",e.target.value)}/>
           </label>
-          <Filters filters={filters} change={change}/>
+          <details open={!!filters.bill||!!filters.version||undefined}>
+            <summary className="mb-2 cursor-pointer text-sm font-medium text-slate-700">Source filters{filters.scope!=="official"?" · Workspace included":""}</summary>
+            <Filters filters={filters} change={change}/>
+          </details>
           <div className="flex items-center justify-between">
             <button type="submit" className={actionClass} disabled={busy}><Search size={16}/>{busy?"Searching…":"Search"}</button>
             <button type="button" className={linkClass} disabled={busy} onClick={()=>{setFilters(empty);setProblem("");setRecord(null)}}>Clear filters</button>
@@ -180,5 +186,6 @@ export default function Knowledge() {
             </div>}
       </section>
     </div>
+    <details><summary className="mb-3 cursor-pointer text-sm font-medium text-slate-700">Check source coverage</summary><Health health={health}/></details>
   </div>;
 }

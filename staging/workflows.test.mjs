@@ -10,7 +10,7 @@ test('Workflow and memory integration using synthetic users',async t=>{
  const db=await baseline()
  t.after(()=>db.close())
  await seed(db)
- await migrate(db,'workflow_memory')
+ await migrate(db,'all')
  const run=(n,sql,args,team)=>request(db,person(n),sql,args,team)
  const select=(n,team,sid=9001)=>run(n,"select set_pulse_context($1,'GA',$2,'staff')",[team,sid])
  const api=async(n,team,action='view',body={},sid=9001)=>(await run(n,'select workflow_center($1,$2) x',[action,
@@ -272,4 +272,44 @@ test('Workflow and memory integration using synthetic users',async t=>{
   await api(5,null,'settings',{enabled:true,metrics:false})
   assert.deepEqual(await metric(),[])
  })
+})
+
+test('Opt-in follow-ups include only ready Georgia notes with cues in the selected session',async t=>{
+ const db=await baseline()
+ t.after(()=>db.close())
+ await seed(db)
+ await migrate(db,'all')
+ const run=(n,sql,args=[])=>request(db,person(n),sql,args,'personal')
+ const api=async(n,action='view',body={})=>(await run(n,'select workflow_center($1,$2) x',[action,
+  JSON.stringify({state:'GA',session_id:9001,office:'personal',...body})]))[0].x
+ for(const n of [1,2])await run(n,"select set_pulse_context(null,'GA',9001,'analyst')")
+ const {buildNotes}=await import('../supabase/functions/meeting-sweep/notes.js')
+ const add=async(id,status='ready',sid=9001,text='We will send the updated report tomorrow.')=>{
+  const turns=[{seconds:83,text}]
+  await db.query("insert into ga_meeting_briefs(video_id,meeting_date,session_id,chamber,title,status,origin,notes,turns) values ($1,'2026-02-05',$2,'House','Transportation',$3,'vimeo',$4,$5)",
+    [String(id),sid,status,JSON.stringify(buildNotes(turns)),JSON.stringify(turns)])
+ }
+ await add(12345670)
+ await api(1,'rule',{kind:'followup',status:'active'})
+ const id=(await api(1)).rules[0].id
+ await add(12345671,'ready',9002)
+ await add(12345672,'live')
+ await add(12345673,'partial')
+ await add(12345674,'ready',9001,'The committee heard testimony on the proposed budget.')
+ await add(12345675)
+ assert.equal((await api(1,'run',{id})).made,1)
+ assert.equal((await api(1,'run',{id})).made,0)
+ const view=await api(1)
+ assert.equal(view.tasks.length,0)
+ assert.equal(view.reviews.length,1)
+ const draft=view.reviews[0]
+ assert.equal(draft.evidence.video,'12345675')
+ assert.match(draft.body,/\[83s\] We will send the updated report tomorrow\./)
+ assert.equal((await api(2)).reviews.length,0)
+ await db.exec("update ga_meeting_briefs set status='partial',updated_at=now() where video_id='12345675'")
+ assert.equal((await api(1)).reviews.length,0)
+ await assert.rejects(api(1,'decide',{id:draft.id,version:draft.version,status:'approved',title:draft.title,body:draft.body,recipients:[]}))
+ await db.exec("update ga_meeting_briefs set status='ready',updated_at=now() where video_id='12345673'")
+ assert.equal((await api(1,'run',{id})).made,1)
+ assert.equal((await api(1)).reviews[0].evidence.video,'12345673')
 })

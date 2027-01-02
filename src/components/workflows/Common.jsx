@@ -1,3 +1,5 @@
+import { sessionCaption } from "@/components/experience/priorities"
+import { useLegislativeSession } from "@/lib/LegislativeSessionContext"
 import { useState } from "react"
 import { Link } from "react-router-dom"
 import { useWorkflows } from "@/lib/workflows"
@@ -18,6 +20,7 @@ export const labels = {
 }
 
 export function WorkflowPage({ title, description, children }) {
+  const { selectedSession } = useLegislativeSession()
   const { selected, team } = useWorkspace()
   const { data, refresh, error, pending, act } = useWorkflows(true)
   const [notice, setNotice] = useState(null)
@@ -38,7 +41,7 @@ export function WorkflowPage({ title, description, children }) {
   return <div className="mx-auto max-w-6xl space-y-5 p-4 text-sm text-slate-700 sm:p-6">
     <div className="flex flex-wrap items-start justify-between gap-4">
       <div>
-        <div className="text-xs font-medium text-teal-800">{team?.name || "Personal"} · {selected.state} · Session {selected.session_id}</div>
+        <div className="text-xs font-medium text-teal-800">{team?.name || "Personal"} · {sessionCaption(selectedSession)}</div>
         <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-900">{title}</h1>
         <p className="mt-2 max-w-2xl">{description}</p>
       </div>

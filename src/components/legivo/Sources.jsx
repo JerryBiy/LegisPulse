@@ -1,3 +1,5 @@
+import { sessionCaption } from "@/components/experience/priorities";
+import { useWorkspace } from "@/lib/WorkspaceContext";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowUpRight, BookOpen, ClipboardCheck, ExternalLink } from "lucide-react";
@@ -12,10 +14,10 @@ export function Filters({filters,change,billOnly=false}) {
         {Object.entries(scopes).map(([id,name])=><option value={id} key={id}>{name}</option>)}
       </select>
     </label>
-    <label>Bill number
+    {!billOnly&&<label>Bill number
       <input maxLength={24} className={fieldClass} placeholder="HB 10" value={filters.bill} onChange={e=>change("bill",e.target.value)}/>
-    </label>
-    <label>Exact version
+    </label>}
+    <label className={billOnly?"col-span-2":""}>Exact version
       <input maxLength={120} className={fieldClass} placeholder="LC or document ID" value={filters.version} onChange={e=>change("version",e.target.value)}/>
     </label>
     {!billOnly&&<label className="col-span-2">Meeting ID
@@ -49,6 +51,7 @@ function FullText({source}) {
 }
 
 export default function Sources({sources,ask=false}) {
+  const { sessions }=useWorkspace();
   return <ol className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white">
     {sources.map((row,i)=>{
       const href=safeSource(row.url);
@@ -60,7 +63,7 @@ export default function Sources({sources,ask=false}) {
         <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
           <span className="font-semibold text-teal-800">[{i+1}] {sourceLabels[row.kind]}</span>
           <span>{row.visibility}</span>
-          <span>{row.state} · {row.session}</span>
+          <span>{row.state} · {sessionCaption(sessions.find(s=>Number(s.session_id)===Number(row.session)))}</span>
           {row.visibility==="archive"&&isStale(row.indexed)&&<span className="rounded bg-amber-50 px-1 text-amber-900">Check freshness</span>}
         </div>
         <h3 className="mt-2 font-semibold leading-5 text-slate-900">{row.title}</h3>
@@ -74,7 +77,7 @@ export default function Sources({sources,ask=false}) {
         <div className="mt-2 flex flex-wrap gap-4">
           {href&&<a className={linkClass} href={href} target="_blank" rel="noopener noreferrer">Open source <ExternalLink size={14}/></a>}
           {ask&&row.visibility==="archive"&&<Link className={linkClass} to={"/Legivo?"+params}>Ask Legivo <ArrowUpRight size={16}/></Link>}
-          {row.kind==="version"&&row.bill&&<Link className={linkClass} to={"/Legivo?"+new URLSearchParams({intent:"compare",from:"Knowledge",bill:row.bill,state:row.state,sessionId:String(row.session)})}><ClipboardCheck size={14}/>Review versions</Link>}
+          {row.kind==="version"&&row.bill&&<Link className={linkClass} to={"/Comparison?"+new URLSearchParams({from:"Knowledge",bill:row.bill,state:row.state,sessionId:String(row.session)})}><ClipboardCheck size={14}/>Review versions</Link>}
         </div>
       </li>;
     })}

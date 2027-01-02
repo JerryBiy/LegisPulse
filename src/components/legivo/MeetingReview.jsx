@@ -1,3 +1,6 @@
+import { Link } from "react-router-dom";
+import { useWorkspace } from "@/lib/WorkspaceContext";
+import { normalizeBill } from "@/lib/legivoEvidence";
 import { useState } from "react";
 import { ExternalLink, FileText } from "lucide-react";
 import { safeSource } from "@/lib/legivoEvidence";
@@ -14,6 +17,7 @@ function Timestamp({video,seconds}){
 }
 
 export default function MeetingReview({record,embedded=false}){
+  const {selected}=useWorkspace();
   const {sources:[source],review,entries,recording:{turns,video,bills=[]},note}=record;
   const [search,setSearch]=useState("");
   const [limit,setLimit]=useState(80);
@@ -37,7 +41,8 @@ export default function MeetingReview({record,embedded=false}){
       <h3 className="mb-2 font-semibold">Bills mentioned</h3>
       <div className="flex flex-wrap gap-2">{bills.map(({bill,seconds})=>
         <span className="rounded-md border border-teal-100 bg-white px-2 py-1 text-sm" key={bill}>
-          {bill} <Timestamp video={video} seconds={seconds}/>
+          {normalizeBill(bill)?<Link className="font-medium text-teal-800 underline" aria-label={"Summarize "+bill}
+            to={"/Legivo?intent=research&bill="+normalizeBill(bill)+"&sessionId="+selected.session_id}>{bill}</Link>:bill} <Timestamp video={video} seconds={seconds}/>
         </span>)}</div>
     </section>}
     {groups.map(([label,heading])=>{

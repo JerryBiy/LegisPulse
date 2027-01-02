@@ -1,3 +1,6 @@
+import { normalizeBill } from "@/lib/legivoEvidence";
+import SessionChoices from "@/components/legislative/SessionChoices";
+import { sessionOptions } from "@/components/experience/priorities";
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/apiClient";
@@ -50,7 +53,7 @@ export default function Dashboard() {
     queryKey:['session-directory',state],queryFn:()=>api.entities.BillSessionSyncState.list(state), staleTime:60000
   })
   const snapshot=directory.find(item=>item.session_id===selectedSessionId)
-  const alternatives=sessions.filter(s=>s.session_id!==selectedSessionId && s.bill_count>0)
+  const alternatives=sessionOptions(sessions,{state,session_id:selectedSessionId})
   const [params,setParams]=useSearchParams()
   const { data: trackedBillIds = [] } = useQuery({
     queryKey: ["trackedBills", state, selectedSessionId],
@@ -321,6 +324,7 @@ export default function Dashboard() {
     return correctedBills;
   }, [rawBills]);
 
+  const requestedBill = normalizeBill(filters.search);
   const filteredBills = useMemo(() => {
     let filtered = bills;
 
@@ -339,7 +343,7 @@ export default function Dashboard() {
         .split(/\s+/)
         .filter(Boolean);
 
-      const searchCompact = normalizeCompact(filters.search);
+      const searchCompact = normalizeCompact(requestedBill||filters.search);
 
       // Check if search looks like a bill number (e.g., HB, HR, SB, SR)
       const isBillNumberSearch = /^(hb|hr|sb|sr|hc|sc)/.test(searchCompact);
@@ -555,7 +559,7 @@ export default function Dashboard() {
         <p className="text-sm text-slate-600">
           {billSource?.checkedAt && !billSource.stale && sourceLabel(billSource.source)+' checked '+new Date(billSource.checkedAt).toLocaleString()+' · '}
           {snapshot?.last_synced_at ? 'Shared archive as of '+new Date(snapshot.last_synced_at).toLocaleString() : 'Shared archive date unavailable'}
-          {snapshot && ' · '+Number(snapshot.bill_count).toLocaleString()+' in archive'}
+          {snapshot && Number(snapshot.bill_count)!==bills.length && ' · '+Number(snapshot.bill_count).toLocaleString()+' in archive'}
           {!isLoading && !isError && ' · '+bills.length.toLocaleString()+' loaded'}
         </p>
         {isError && <div role="alert" className="rounded border border-amber-300 bg-amber-50 p-4">
@@ -576,7 +580,10 @@ export default function Dashboard() {
               <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto"></div>
               <p className="mt-4 text-slate-600">Loading bills...</p>
             </div>
-          ) : isError && !bills.length ? null : filteredBills.length > 0 ? (
+          ) : isError && !bills.length ? null : requestedBill && !filteredBills.length &&
+            !bills.some(b=>normalizeBill(b.bill_number)===requestedBill) ? (
+            <SessionChoices number={requestedBill}/>
+          ) : filteredBills.length > 0 ? (
             <>
               <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
                 <AnimatePresence>
@@ -618,7 +625,7 @@ export default function Dashboard() {
               </h3>
               <p className="text-slate-600">
                 {bills.length === 0
-                  ? "No bills are stored for this session. Check Georgia records or open a populated archive below."
+                  ? "No bills are stored for this session. Check for updates or choose another Georgia session below."
                   : "Try adjusting your filters to see more results."}
               </p>
               {!bills.length && <div className="mt-4 flex flex-wrap justify-center gap-3">

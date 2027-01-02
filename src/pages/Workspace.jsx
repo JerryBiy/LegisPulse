@@ -1,13 +1,13 @@
 import { useState } from "react"
 import { Link, useSearchParams } from "react-router-dom"
 import { ClipboardList, ListChecks } from "lucide-react"
-import { safeSource } from "@/lib/legivoEvidence"
+import { billInQuestion, billLabel, normalizeBill, safeSource } from "@/lib/legivoEvidence"
 import VersionReview from "@/components/bills/VersionReview"
 import { date, field, labels, link, panel, primary, secondary, WorkflowPage } from "@/components/workflows/Common"
 
-function Tasks({ data, save, selectedTask, draft }) {
+function Tasks({ data, save, selectedTask, draft, bill, selected }) {
   const [all, setAll] = useState(false)
-  const [title, setTitle] = useState("")
+  const [title, setTitle] = useState(bill ? "Follow up on " + billLabel(bill) : "")
   const [time, setTime] = useState("")
   const [shared, setShared] = useState(false)
   const tasks = data.tasks.filter(t => all || t.state === "open" || t.id === selectedTask)
@@ -27,9 +27,9 @@ function Tasks({ data, save, selectedTask, draft }) {
     </div>
     <form className="space-y-3" onSubmit={add}>
       <label className="block">New task
-        <input className={field} value={title} required maxLength={180} placeholder="Prepare a hearing checklist" onChange={e => setTitle(e.target.value)} />
+        <input id="new-workspace-task" className={field} value={title} required maxLength={180} placeholder="Prepare a hearing checklist" onChange={e => setTitle(e.target.value)} />
       </label>
-      {draft && <button type="button" className={link} onClick={() => setTitle(("Follow up · " + draft.title).slice(0,180))}>Use selected draft title</button>}
+      {draft && <button type="button" className={link} onClick={() => {setTitle(("Follow up · " + draft.title).slice(0,180));document.getElementById("new-workspace-task")?.focus()}}>Use draft title</button>}
       <label className="block">Due date and time <span className="text-xs">(local, optional)</span>
         <input className={field + " min-w-0"} type="datetime-local" value={time} onChange={e => setTime(e.target.value)} />
       </label>
@@ -42,10 +42,13 @@ function Tasks({ data, save, selectedTask, draft }) {
     </form>
     {selectedTask && !tasks.some(t => t.id === selectedTask) && <p role="status">That task is unavailable in this workspace.</p>}
     {tasks.length ? <ul className="divide-y divide-slate-100">
-      {tasks.map(task => <li key={task.id} className={"space-y-2 py-3 " + (task.id === selectedTask ? "rounded-md bg-teal-50 px-2" : "")}>
+      {tasks.map(task => {
+        const number=billInQuestion(task.title)
+        return <li key={task.id} className={"space-y-2 py-3 " + (task.id === selectedTask ? "rounded-md bg-teal-50 px-2" : "")}>
         <p className="break-words font-medium text-slate-900">{task.title}</p>
         <p className="text-xs text-slate-600">
           {task.shared ? "Shared" : "Private"} · {task.state}
+          {number&&<Link className={link+" ml-2"} to={"/Dashboard?bill="+number+"&session="+selected.session_id}>Open {billLabel(number)}</Link>}
           {task.due_at && <span className={task.state === "open" && Date.parse(task.due_at) < Date.now() ? "font-medium text-red-800" : ""}> · Due {date(task.due_at)}</span>}
         </p>
         {((task.mine && (!task.shared || data.collaborate)) || (task.shared && data.admin)) &&
@@ -55,7 +58,7 @@ function Tasks({ data, save, selectedTask, draft }) {
                 {{done:"Mark done", cancelled:"Cancel task", open:"Reopen"}[status]}
               </button>)}
           </div>}
-      </li>)}
+      </li>})}
     </ul> : <p className="text-slate-600">No {all ? "" : "open "}tasks in this workspace.</p>}
   </section>
 }
@@ -65,6 +68,7 @@ function Evidence({ draft, selected }) {
   const href = safeSource(e.url)
   const meeting = new URLSearchParams({ meetingId:e.meeting, state:selected.state, sessionId:String(selected.session_id) })
   const query = new URLSearchParams({ from:"Automations", intent:e.bill?"brief":"meeting", sessionId:String(selected.session_id), state:selected.state })
+  if (e.video) query.set("video",e.video)
   if (e.bill) query.set("bill", e.bill)
   if (!e.bill&&e.meeting) query.set("meeting", e.meeting)
   return <div className="space-y-1 rounded-lg bg-slate-50 p-3 text-sm">
@@ -72,15 +76,16 @@ function Evidence({ draft, selected }) {
     <p>{draft.reason}</p>
     {e.observed && <p>Source observed {date(e.observed)}</p>}
     {e.stale && <p className="font-semibold text-amber-900">Verify this saved agenda before relying on it.</p>}
-    {e.bill && <p>{e.bill} · Source ID {e.provider_id} · {e.previous}{e.type === "document" ? " / " : " → "}{e.current}</p>}
-    {e.meeting && <p className="break-words">Meeting {e.meeting}{e.when && " · " + date(e.when)}</p>}
-    {e.transcript && <p className="break-words">Transcript {e.transcript}</p>}
+    {e.bill && <p>{billLabel(e.bill)} · {e.previous}{e.type === "document" ? " / " : " → "}{e.current}</p>}
+    {e.when && e.meeting && <p>Scheduled for {date(e.when)}</p>}
+    {e.video && <p>Georgia broadcast · {e.date}</p>}
     <div className="flex flex-wrap gap-3">
       {href && <a href={href} target="_blank" rel="noopener noreferrer" className={link}>Open source</a>}
       {e.bill && <Link className={link} to={"/Dashboard?bill=" + encodeURIComponent(e.bill) + "&session=" + selected.session_id}>Bill record</Link>}
       {e.documents?.map((id, index) => <Link className={link} key={id} to={"/Knowledge?bill=" + encodeURIComponent(e.bill) + "&version=" + id}>Source {index + 1}</Link>)}
       {e.meeting && <Link className={link} to={"/MeetingWorkspace?" + meeting}>Meeting details</Link>}
       {e.transcript && <Link className={link} to="/MeetingIntelligence">Transcripts</Link>}
+      {e.video && <Link className={link} to={"/Legivo?" + query}>Open meeting notes</Link>}
       {(e.bill || e.meeting) && <Link className={link} to={"/Legivo?" + query}>Research in Legivo</Link>}
       {e.task && <Link className={link} to={"/Workspace?task=" + e.task}>Open task</Link>}
     </div>
@@ -150,6 +155,8 @@ function Queue({ data, save, selected }) {
   const [search, setSearch] = useState("")
   const reviews = data.reviews.filter(r => (filter === "all" || r.status === filter || (filter === "outbox" && r.approval))
     && (r.title + " " + labels[r.kind]).toLowerCase().includes(search.toLowerCase().trim()))
+  const bill = params.get("sessionId")===String(selected.session_id) && params.get("state")===selected.state
+    ? normalizeBill(params.get("bill")) : null
   const active = params.get("review")
   const draft = active ? data.reviews.find(r => r.id === active) : null
   return <>
@@ -159,7 +166,7 @@ function Queue({ data, save, selected }) {
       <Link className={link} to="/Knowledge">Knowledge</Link>
     </nav>
     <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(280px,1fr)]">
-      <div className="min-w-0 space-y-4">
+      <div className={"min-w-0 space-y-4 " + ((bill||params.has("task"))?"order-last lg:order-first":"")}>
         {active && <button className={link} onClick={() => setParams({})}>← Back to review queue</button>}
         {active ? (draft ? <Review key={draft.id + draft.version + draft.status} draft={draft} save={save} selected={selected} /> :
           <p className={panel} role="status">This draft is unavailable. Its source, recipient list or access may have changed.</p>) :
@@ -168,6 +175,7 @@ function Queue({ data, save, selected }) {
               <ClipboardList size={18} className="text-teal-700" aria-hidden />
               <h2 className="text-base font-semibold text-slate-900">Review queue · {reviews.length}</h2>
             </div>
+            <p className="mt-2 text-sm text-slate-600">Review reminders and drafts from your rules. Approving a draft keeps a private copy.</p>
             <div className="my-3 flex flex-wrap gap-2">
               <input className={field + " min-w-36 flex-1"} aria-label="Search draft titles" placeholder="Search draft titles" value={search} onChange={e => setSearch(e.target.value)} />
               <select className={field + " w-auto"} aria-label="Review status" value={filter} onChange={e => setFilter(e.target.value)}>
@@ -187,17 +195,17 @@ function Queue({ data, save, selected }) {
                   <span className="block">{item.reason}</span>
                 </button>
               </li>)}
-            </ul> : <p className="my-5 text-slate-600">No matching drafts. <Link to="/Automations" className={link}>Review your rules</Link></p>}
+            </ul> : <p className="my-5 text-slate-600">{search||filter!=="pending"?"No matching drafts.":"Nothing waiting for review."} <Link to="/Automations" className={link}>Manage automations</Link></p>}
             <p className="mt-4 text-xs text-slate-600">Up to 150 drafts from the last 90 days, with pending reviews first. Nothing is sent externally.</p>
           </section>}
       </div>
-      <Tasks data={data} save={save} selectedTask={params.get("task")} draft={draft} />
+      <Tasks key={bill||"tasks"} bill={bill} selected={selected} data={data} save={save} selectedTask={params.get("task")} draft={draft} />
     </div>
   </>
 }
 
 export default function Workspace() {
-  return <WorkflowPage title="Tasks & review" description="Coordinate work with your office. Drafts stay private and tasks are shared only when you choose.">
+  return <WorkflowPage title="Tasks & review" description="Add a task for work you plan to do. Review suggested follow-ups before acting on them.">
     {props => <Queue {...props} />}
   </WorkflowPage>
 }

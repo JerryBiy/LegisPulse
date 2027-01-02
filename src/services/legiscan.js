@@ -1,3 +1,4 @@
+import { searchBillRows } from "../lib/billSearch.js";
 // Georgia legislative records. Retain this module path for existing consumers.
 import { providerRequest } from "@/lib/provider";
 import { currentScope } from "@/lib/supabase";
@@ -482,24 +483,7 @@ export async function fetchGABillsLite(sessionId) {
   }));
 }
 
-export function searchBillRows(bills, query, limit = 25) {
-  const q = String(query || "").trim().toLowerCase();
-  if (!q) return [];
-  const compact = q.replace(/\s+/g, "");
-  const scored = [];
-  for (const b of bills) {
-    const num = normalizeNumber(b.bill_number).toLowerCase();
-    const title = String(b.title || "").toLowerCase();
-    let score = 0;
-    if (num === compact) score = 100;
-    else if (num.startsWith(compact)) score = 80;
-    else if (num.includes(compact)) score = 60;
-    if (title.includes(q)) score = Math.max(score, 40);
-    if (score > 0) scored.push({ ...b, _score: score });
-  }
-  scored.sort((a,b)=>b._score-a._score || a.bill_number.localeCompare(b.bill_number));
-  return scored.slice(0,limit).map(({_score,...rest})=>rest);
-}
+export { searchBillRows };
 
 export async function searchGABills(query,sessionId,limit=25) {
   if (!String(query || "").trim()) return [];

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  differentLC, legivoContext, priorityBills, professionalViews, sessionOptions
+  differentLC, legivoContext, priorityBills, professionalViews, sessionOptions, sessionCaption
 } from "../src/components/experience/priorities.js";
 
 const selected = { state:"GA", session_id:9001 };
@@ -73,4 +73,25 @@ test("context accepts only scoped legislative identifiers and omits unrelated qu
   assert.deepEqual(legivoContext(from,"?meeting=77&state=NC",selected),{from});
   assert.deepEqual(legivoContext(from,"?bill=../../index&version=BAD&meetingId=bad/id",selected),{from});
   assert.deepEqual(legivoContext("MeetingWorkspace","?meetingId=legis-72",selected),{from:"MeetingWorkspace",meeting:"legis-72"});
+});
+
+test("Show human Georgia sessions and prefer a regular archive over the most recent special",()=>{
+  const regular={state:"GA",session_id:2167,session_name:"2025-2026 Regular Session",year_start:2025,bill_count:5480};
+  const special={state:"GA",session_id:2268,session_name:"2026 1st Special Session",year_start:2026,bill_count:176,is_special:true};
+  assert.equal(sessionCaption(regular),"2025–26 Regular");
+  assert.equal(sessionCaption(special),"2026 1st Special");
+  assert.deepEqual(sessionOptions([special,regular],selected),[regular,special]);
+  const live={...special,special:true,is_special:undefined};
+  assert.deepEqual(sessionOptions([live,regular],selected),[regular,live]);
+});
+
+test("Bill search accepts phrases and topics without treating HB 2 as HB 268",async()=>{
+  const {billSearch,searchBillRows}=await import("../src/lib/billSearch.js");
+  const proposal={bill_number:"HB268", title:"Education; safety, health, and well-being of students and school communities; provide"};
+  const data=[{bill_number:"HB2",title:"Transportation",last_action:"House vote"},proposal];
+  for(const term of ["HB 268","House Bill 268","What would HB-268 change?","school safety","Which Georgia bills affect school safety?"])
+    assert.deepEqual(searchBillRows(data,term),[proposal]);
+  assert.deepEqual(searchBillRows(data,"HB 2"),[data[0]]);
+  assert.equal(billSearch("vote").score(data[0],true),20);
+  assert.deepEqual(searchBillRows(data,"unrelated topic"),[]);
 });

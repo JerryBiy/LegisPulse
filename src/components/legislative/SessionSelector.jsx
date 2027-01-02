@@ -13,6 +13,7 @@ import {
   getSessionGroupLabel,
   useLegislativeSession,
 } from "@/lib/LegislativeSessionContext";
+import { sessionCaption } from "@/components/experience/priorities";
 import { cn } from "@/lib/utils";
 import { useLocation, useNavigate } from "react-router-dom";
 
@@ -42,7 +43,7 @@ export default function SessionSelector({
       const linked = [...query.getAll("sessionId"), ...query.getAll("session")];
       const sameSession = linked.length > 0 && linked.every(id => id === String(value));
       if (!sameSession) {
-        for (const key of ["meetingId", "meeting", "bill", "sessionId", "session", "version", "q"]) query.delete(key);
+        for (const key of ["meetingId", "meeting", "bill", "sessionId", "session", "version", "q", "review", "task", "video"]) query.delete(key);
         navigate({pathname: location.pathname, search: query.toString()}, {replace: true});
       }
     }
@@ -64,7 +65,7 @@ export default function SessionSelector({
       </SelectLabel>
       {group.sessions.map((session) => (
         <SelectItem key={session.session_id} value={String(session.session_id)}>
-          {getSessionDisplayName(session)}{integrated && session.bill_count === 0 ? " · Empty archive" : ""}
+          {sessionCaption(session)}{session.bill_count != null && " · " + Number(session.bill_count).toLocaleString("en-US") + (Number(session.bill_count) === 1 ? " bill" : " bills")}
         </SelectItem>
       ))}
     </SelectGroup>
@@ -74,7 +75,7 @@ export default function SessionSelector({
     return (
       <div className={className}>
         <span className={integrated ? "lp-session-label" : "mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-500"}>
-          {integrated ? "Georgia · Session" : "Session"}
+          {integrated ? "Georgia session" : "Session"}
         </span>
         <Select
           value={selectedSessionId ? String(selectedSessionId) : undefined}
@@ -92,7 +93,7 @@ export default function SessionSelector({
             ) : error ? (
               <span className="text-red-700">Sessions unavailable</span>
             ) : (
-              <SelectValue placeholder="Select session" />
+              <SelectValue placeholder="Select session">{sessionCaption(selectedSession)}</SelectValue>
             )}
           </SelectTrigger>
           <SelectContent>{sessionOptions}</SelectContent>

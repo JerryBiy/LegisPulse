@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import PriorityList from "@/components/experience/PriorityList";
 import { api } from "@/api/apiClient";
 import {
   getSessionDisplayName,
@@ -6,9 +8,8 @@ import {
 } from "@/lib/LegislativeSessionContext";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import XIcon from "@/components/icons/XIcon";
-import { AlertCircle, CheckCircle2, Info, Settings } from "lucide-react";
+import { Settings } from "lucide-react";
 import XFeed from "../components/twitter/TwitterFeed";
 import { Link } from "react-router-dom";
 import { createPageUrl } from "@/utils";
@@ -22,7 +23,13 @@ export default function XFeedPage() {
   const [personalBillNumbers, setPersonalBillNumbers] = useState([]);
   const [teamBillNumbers, setTeamBillNumbers] = useState([]);
   const [user, setUser] = useState(null);
-  const [syncStatus, setSyncStatus] = useState(null);
+  const status = useQuery({
+    queryKey:["x-status",state],queryFn:()=>api.entities.XPost.getSyncStatus(state),
+    enabled:isReady,staleTime:60000,refetchInterval:300000,retry:1
+  });
+  const syncStatus = status.data;
+  const lastUpdate = Date.parse(syncStatus?.last_success_at || "");
+  const unavailable = !status.isLoading && (status.isError || !lastUpdate || !!syncStatus?.last_error);
   const [showAllPosts, setShowAllPosts] = useState(false);
 
   const sessionLabel = getSessionDisplayName(selectedSession);
@@ -40,18 +47,16 @@ export default function XFeedPage() {
 
     (async () => {
       try {
-        const [userData, personalNumbers, teamNumbers, status] =
+        const [userData, personalNumbers, teamNumbers] =
           await Promise.all([
             api.auth.me().catch(() => null),
             api.entities.TrackedBill.getNumbers(selectedSessionId, state),
             api.entities.Team.getAllTeamBillNumbers(selectedSessionId, state),
-            api.entities.XPost.getSyncStatus(state).catch(() => null),
           ]);
         if (!active) return;
         setUser(userData);
         setPersonalBillNumbers(personalNumbers ?? []);
         setTeamBillNumbers(teamNumbers ?? []);
-        setSyncStatus(status);
       } catch (error) {
         if (!active) return;
         console.error("Error loading X Feed data:", error);
@@ -85,7 +90,7 @@ export default function XFeedPage() {
             <div>
               <h1 className="text-3xl font-bold text-slate-900">X Feed</h1>
               <p className="mt-1 text-slate-600">
-                Official Georgia legislative early alerts for {sessionLabel}
+                Georgia legislative accounts · {sessionLabel}
               </p>
             </div>
           </div>
@@ -97,112 +102,32 @@ export default function XFeedPage() {
           </Link>
         </div>
 
-        <Card className="border-slate-300 bg-white">
-          <CardContent className="p-4">
-            <div className="flex gap-3">
-              <Info className="mt-0.5 h-5 w-5 shrink-0 text-slate-700" />
-              <div className="space-y-2 text-sm">
-                <p className="font-medium text-slate-900">
-                  Monitoring official legislative accounts
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  {officialHandles.map((handle) => (
-                    <Badge key={handle} variant="outline" className="bg-slate-50">
-                      {handle}
-                    </Badge>
-                  ))}
-                </div>
-                <p className="text-slate-600">
-                  Posts are matched to this exact legislative session and bill
-                  number. Georgia’s official records confirm the status of bills mentioned on X.
-                </p>
-              </div>
+        <Card className={unavailable?"border-amber-200 bg-amber-50":"border-slate-200"}>
+          <CardContent className="space-y-2 p-4 text-sm text-slate-700">
+            <p role="status" className="font-semibold text-slate-900">
+              {status.isLoading?"Checking X updates…":unavailable?"Live X updates are unavailable":
+                "Last X update "+formatDistanceToNow(new Date(lastUpdate),{addSuffix:true})}
+            </p>
+            {unavailable&&<p>
+              {syncStatus?.last_error&&/credit|quota|payment|402|insufficient|balance/i.test(syncStatus.last_error)
+                ?"X reported a credit or payment issue. ":""}
+              Check bill actions in Georgia records below. New X alerts may be missing.
+            </p>}
+            <div className="flex flex-wrap gap-x-4 gap-y-1">
+              {officialHandles.filter(h=>/^@?[a-z0-9_]{1,15}$/i.test(h)).map(handle=>
+                <a key={handle} className="font-medium text-teal-800 hover:underline" target="_blank" rel="noopener noreferrer"
+                  href={"https://x.com/"+handle.replace(/^@/,"")}>{handle} ↗</a>)}
+              {unavailable&&<button className="underline" onClick={()=>status.refetch()} disabled={status.isFetching}>Recheck status</button>}
             </div>
           </CardContent>
         </Card>
-
-        <Card
-          className={
-            syncStatus?.last_error
-              ? "border-red-200 bg-red-50"
-              : syncStatus?.last_success_at
-                ? "border-emerald-200 bg-emerald-50"
-                : "border-amber-200 bg-amber-50"
-          }
-        >
-          <CardContent className="flex items-start gap-3 p-4 text-sm">
-            {syncStatus?.last_error ? (
-              <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-red-600" />
-            ) : syncStatus?.last_success_at ? (
-              <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
-            ) : (
-              <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
-            )}
-            <div>
-              <p className="font-medium text-slate-900">
-                {syncStatus?.last_error
-                  ? "X connection needs attention"
-                  : syncStatus?.last_success_at
-                    ? "X connection active"
-                    : "Awaiting the first X sync"}
-              </p>
-              <p className="mt-1 text-slate-700">
-                {syncStatus?.last_error
-                  ? syncStatus.last_error
-                  : syncStatus?.last_success_at
-                    ? `Last checked ${formatDistanceToNow(
-                        new Date(syncStatus.last_success_at),
-                        { addSuffix: true },
-                      )}. ${syncStatus.matched_count ?? 0} bill movement${
-                        syncStatus.matched_count === 1 ? "" : "s"
-                      } detected in that run.`
-                    : "The server collector will begin after the X API Bearer Token is configured."}
-              </p>
-            </div>
-          </CardContent>
-        </Card>
-
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          <Card>
-            <CardContent className="p-4">
-              <p className="text-sm font-medium text-slate-600">
-                Personally Tracked
-              </p>
-              <p className="mt-1 text-2xl font-bold text-slate-900">
-                {personalBillNumbers.length}
-              </p>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="p-4">
-              <p className="text-sm font-medium text-slate-600">Team Bills</p>
-              <p className="mt-1 text-2xl font-bold text-slate-900">
-                {teamBillNumbers.length}
-              </p>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="p-4">
-              <p className="text-sm font-medium text-slate-600">X Alerts</p>
-              <div className="mt-1 flex items-center gap-2">
-                <p className="text-2xl font-bold text-slate-900">
-                  {user?.twitter_notifications_enabled !== false ? "ON" : "OFF"}
-                </p>
-                <Badge
-                  className={
-                    user?.twitter_notifications_enabled !== false
-                      ? "bg-green-100 text-green-800"
-                      : "bg-slate-100 text-slate-800"
-                  }
-                >
-                  {monitoredBillNumbers.length} unique bill
-                  {monitoredBillNumbers.length === 1 ? "" : "s"}
-                </Badge>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-
+        {unavailable&&<PriorityList activity/>}
+        <section className="space-y-3">
+          <h2 className="text-lg font-semibold text-slate-900">{unavailable?"Saved X posts":"X posts"}</h2>
+          <p className="text-sm text-slate-600">
+            {personalBillNumbers.length} personal · {teamBillNumbers.length} team · {monitoredBillNumbers.length} {monitoredBillNumbers.length===1?"distinct bill":"distinct bills"}
+            {user&&" · Alert preference "+(user.twitter_notifications_enabled===false?"off":"on")}
+          </p>
         <div className="flex flex-wrap gap-2">
           <Button
             variant={!showAllPosts ? "default" : "outline"}
@@ -228,17 +153,14 @@ export default function XFeedPage() {
           showAllPosts={showAllPosts}
         />
 
-        <Card className="border-slate-200">
-          <CardContent className="p-6">
-            <h3 className="mb-3 flex items-center gap-2 font-semibold text-slate-900">
-              <Info className="h-5 w-5 text-blue-500" />
-              How X Early Alerts Work
-            </h3>
+        </section>
+        <details className="rounded-xl border border-slate-200 bg-white p-4">
+            <summary className="cursor-pointer text-sm font-semibold text-slate-900">How X alerts work</summary>
             <ul className="list-disc space-y-2 pl-5 text-sm text-slate-700">
-              <li>Official House and Senate posts are checked automatically.</li>
+              <li>When connected, the feed checks House and Senate posts automatically.</li>
               <li>
                 Bill references are classified by session, bill type, and bill
-                number; ambiguous regular/special-session posts are not guessed.
+                number. Ambiguous posts are left out.
               </li>
               <li>
                 Meaningful movements create one notification for each personal
@@ -248,8 +170,7 @@ export default function XFeedPage() {
                 The next refresh checks the bill against Georgia’s official records.
               </li>
             </ul>
-          </CardContent>
-        </Card>
+        </details>
       </div>
     </div>
   );

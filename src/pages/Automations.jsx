@@ -6,33 +6,29 @@ import { date, field, labels, link, panel, primary, secondary, WorkflowPage } fr
 const recipes = {
   bill: {
     icon:FileStack,
-    source:"Tracked bills in this workspace. Looks for a new LC number or a changed legislative status after activation.",
-    draft:"A before-and-after summary with the session and source record. Review the bill documents for legal effects.",
+    source:"See what changed when a bill you track gets a new version number or status.",
     path:"/TrackedBills", action:"Manage tracked bills"
   },
   hearing: {
     icon:CalendarClock,
-    source:"Your saved meeting agendas in this session. The lead time is measured from each scheduled meeting.",
-    draft:"A private brief with the hearing time, agenda, matching bill titles and warnings about stale sources.",
+    source:"Get a brief with the agenda and related bills before a meeting you saved.",
     path:"/Calendar", action:"Open calendar"
   },
   followup: {
     icon:Mic,
-    source:"Newly completed transcripts you can access in this workspace, including public meetings.",
-    draft:"A follow-up checklist with timestamped excerpts. Check each proposed action and speaker against the recording.",
+    source:"Review possible next steps from completed transcripts and new Georgia notes with follow-ups.",
     path:"/MeetingIntelligence", action:"Review transcripts"
   },
   deadline: {
     icon:ListChecks,
-    source:"Your open tasks and tasks explicitly shared with the office. Includes deadlines missed within the past day.",
-    draft:"One reminder for each open task that enters the window. Completing the task clears its reminder.",
+    source:"Get a reminder for upcoming tasks and tasks due in the past day.",
     path:"/Workspace", action:"Manage tasks"
   }
 }
 const zones = Intl.supportedValuesOf?.("timeZone") ?? ["America/New_York", "America/Chicago", "America/Denver", "America/Los_Angeles"]
 
 function Recipe({ kind, rule, save }) {
-  const { icon:Icon, source, draft, path, action } = recipes[kind]
+  const { icon:Icon, source, path, action } = recipes[kind]
   const [zone, setZone] = useState(rule?.zone || "America/New_York")
   const [lead, setLead] = useState(rule?.lead_hours ?? 24)
   const [limit, setLimit] = useState(rule?.daily_limit ?? 10)
@@ -49,13 +45,10 @@ function Recipe({ kind, rule, save }) {
       <Icon size={19} className="text-teal-700" aria-hidden />
       <h2 className="mr-auto text-base font-semibold text-slate-900">{labels[kind]}</h2>
       <span className={"rounded-md px-2 py-1 text-xs font-medium capitalize " +
-        (active ? "bg-teal-50 text-teal-800" : "bg-slate-100")}>{rule?.status ?? "Off"}{rule && " · v" + rule.version}</span>
+        (active ? "bg-teal-50 text-teal-800" : "bg-slate-100")}>{rule?.status ?? "Off"}</span>
     </div>
     <p>{source}</p>
-    <div className="rounded-lg bg-slate-50 p-3">
-      <h3 className="mb-1 font-medium text-slate-900">What appears in your queue</h3>
-      {draft}
-    </div>
+    <p className="text-xs text-slate-600">{["hearing","deadline"].includes(kind) && lead+" hours ahead · "}Up to {limit} drafts per day</p>
     {suggested && <p className="rounded-lg bg-amber-50 p-3 text-amber-900">{rule.reason}</p>}
     <div className="flex flex-wrap justify-between gap-2">
       <Link to={path} className={link}>{action}</Link>
@@ -124,7 +117,7 @@ function Outcomes({ data }) {
 }
 
 export default function Automations() {
-  return <WorkflowPage title="Automations" description="Each rule creates private drafts for your review. Enable only the checks you need. No emails are sent.">
+  return <WorkflowPage title="Automations" description="Choose what goes into Tasks & review. Rules create private drafts. You decide whether to act.">
     {({ data, save }) => <>
       <div className={panel + " flex flex-wrap items-center justify-between gap-3"}>
         <p>{data.scheduled ? "Active rules check about every five minutes, within daily limits." :
@@ -138,8 +131,8 @@ export default function Automations() {
         })}
       </div>
       <Outcomes data={data} />
-      <section className={panel}>
-        <h2 className="text-base font-semibold text-slate-900">Recent checks</h2>
+      <details className={panel}>
+        <summary className="cursor-pointer font-semibold text-slate-900">Recent checks</summary>
         {!data.runs.length ? <p className="mt-2">Results will appear after your first check.</p> :
         <div className="mt-3 overflow-x-auto">
           <table className="w-full text-left text-sm">
@@ -155,7 +148,7 @@ export default function Automations() {
             </tr>)}</tbody>
           </table>
         </div>}
-      </section>
+      </details>
     </>}
   </WorkflowPage>
 }

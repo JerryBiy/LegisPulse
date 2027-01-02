@@ -44,7 +44,7 @@ async function run(){
     await profile.selectOption('staff')
     await expect(/Staff briefing/)
     await go('/Dashboard?bill=HB10&session=9001')
-    await expect('Brief with Legivo')
+    await expect('Summarize with Legivo')
     await page.keyboard.press('Escape')
     for(const path of ['/TrackedBills','/Team']){
       await go(path)
@@ -129,6 +129,7 @@ async function run(){
       assert.equal(overflow,false,'Mobile overflow on '+route)
     }
     await page.setViewportSize({width:1440,height:970})
+    await require("./analyst.cjs")({server,page,go,click,expect,shot,uid,request})
     await server.db.exec(`insert into bill_session_sync_state(state,session_id,session_name,year_start,year_end,is_special,bill_count)
       values ('GA',9003,'Empty archive fixture',2027,2028,false,0),('GA',9004,'Paging fixture',2025,2026,false,5480);
       insert into legislative_bill_cache(state,session_id,bill_number,legiscan_id,payload)

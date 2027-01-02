@@ -4,12 +4,22 @@ export const professionalViews = {
   staff: { title: "Staff briefing", spotlight: "Office watchlist", description: "Prepare hearings, follow assignments and brief your member.", action: "Prepare a briefing", intent: "brief" },
   representative: { title: "House briefing", spotlight: "House priorities", description: "Review House actions, tracked measures and the next hearings.", action: "Prepare a briefing", intent: "brief" },
   senator: { title: "Senate briefing", spotlight: "Senate priorities", description: "Review Senate actions, tracked measures and the next hearings.", action: "Prepare a briefing", intent: "brief" },
-  analyst: { title: "Research desk", spotlight: "Research priorities", description: "Compare versions and check the sources behind recent actions.", action: "Start research", intent: "research" }
+  analyst: { title: "Research desk", spotlight: "Find a bill", description: "Compare versions and check the sources behind recent actions.", action: "Summarize a bill", intent: "research" }
 };
 
+export function sessionCaption(session) {
+  const label = session?.session_title || session?.session_name || session?.year_start || "Select a session";
+  return String(label).replace(/^(\d{2}\d{2})\s*[-–]\s*\d{2}(\d{2}) /, "$1–$2 ")
+    .replace(/ (Regular|Special) Session$/i, " $1");
+}
+
 export function sessionOptions(sessions, selected) {
-  return sessions.filter(s => s.state === selected.state && s.session_id !== selected.session_id && s.bill_count > 0)
+  const rows = sessions.filter(s => s.state === selected.state && s.session_id !== selected.session_id && s.bill_count > 0)
     .sort((a,b) => Number(b.year_start) - Number(a.year_start) || Number(b.session_id) - Number(a.session_id));
+  // Offer the latest regular session first while keeping recent special sessions in reach.
+  const regular = rows.findIndex(row => !(row.special ?? row.is_special));
+  if (regular > 0) rows.unshift(...rows.splice(regular, 1));
+  return rows;
 }
 
 export function differentLC(row) {

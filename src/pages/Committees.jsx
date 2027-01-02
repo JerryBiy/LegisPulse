@@ -1,3 +1,4 @@
+import { GeorgiaAvailability } from "@/components/legislative/SessionChoices";
 import { useState, useMemo, useCallback, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { format, parseISO } from "date-fns";
@@ -946,9 +947,7 @@ export default function CommitteesPage() {
 
           {providerSessionError && (
             <div className="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">
-              The complete official committee directory is unavailable because
-              this session could not be matched safely to the Georgia Legislature.
-              {" "}{providerSessionError.message}
+              <GeorgiaAvailability error={providerSessionError} section="Committee directory"/>
             </div>
           )}
 
