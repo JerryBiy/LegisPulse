@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect, useRef, useCallback } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/apiClient";
 import { Link } from "react-router-dom";
+import AutomaticNotes from "@/components/legivo/AutomaticNotes";
 import {
   fetchCachedMeetings,
   syncMeetingsRange,
@@ -423,12 +424,12 @@ export default function MeetingIntelligence() {
               Meeting Intelligence
             </h1>
             <p className="text-slate-600 mt-1">
-              Live transcripts, AI summaries, and tracked-bill alerts from
-              legislative meetings
+                Live broadcasts, transcripts and notes from Georgia meetings
             </p>
           </div>
         </div>
 
+        {(tab === "live" || tab === "history") && <AutomaticNotes key={sessionScopeKey} sessionId={selectedSessionId}/>}
         {/* Tabs */}
         <div className="flex items-center gap-1 bg-slate-100 rounded-lg p-1 w-fit flex-wrap">
           <TabButton active={tab === "live"} onClick={() => setTab("live")}>

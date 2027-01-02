@@ -2,6 +2,8 @@
 
 ## Review workflow
 
+**Automatic meeting notes** appear in Meeting Intelligence and in Legivo's Meeting notes tab. Open a recording for timestamped discussion, decisions, follow-ups and bill mentions. The scheduled path uses public transcripts, captions and an optional local speech worker. It makes no OpenAI requests. See the [collector and speech helper guide](../../worker/local-speech/README.md) for coverage, cost controls and troubleshooting.
+
 Choose one of three tasks on the Legivo page or in the side panel. Changing tasks clears the last result. Switching between the two bill tasks keeps the bill number. If you have edited a draft, you can keep it open instead.
 
 - **Bill summary** — Enter a bill number such as **HB 268** and select **Summarize bill**. Read the proposed changes, possible arguments for and against, and the Georgia Code sections cited anywhere in the text. Some references are cross-references. Open a page link to check the wording. A topic without a bill number finds matching records first.

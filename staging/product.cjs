@@ -66,6 +66,18 @@ async function run(){
     await page.waitForTimeout(450)
     assert.equal((await select('select * from research_artifacts')).length,2)
     await shot('Legivo')
+    const {buildNotes}=await import('../supabase/functions/meeting-sweep/notes.js')
+    const turns=[{seconds:15,text:"The committee discussed House Bill 10 and its impact on transit."},
+      {seconds:65,text:"The motion carries."},{seconds:83,text:"We will send the updated report tomorrow."}]
+    await server.db.query("insert into ga_meeting_briefs(video_id,meeting_date,session_id,chamber,title,status,origin,notes,turns) values ('12345678','2026-02-05',9001,'House','Sample Transportation Committee','ready','vimeo',$1,$2)",
+      [JSON.stringify(buildNotes(turns)),JSON.stringify(turns)])
+    await click('Meeting notes')
+    await click(/Sample Transportation Committee/)
+    await expect(/The motion carries/)
+    await expect('Bills mentioned')
+    await page.getByText(/Full transcript/).first().click()
+    await page.getByLabel('Search transcript').fill('transit')
+    await shot('Automatic-notes')
     await go('/Civic')
     await expect('Council approved the FY 2027 budget')
     await expect('City of Atlanta synthetic transit record')

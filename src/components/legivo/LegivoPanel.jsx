@@ -7,18 +7,13 @@ import { supabase } from "@/lib/supabase";
 import { actionClass, dateText, fieldClass, linkClass, locationFields, prepareDraft, useRevalidate } from "@/lib/legivo";
 import { billLabel, billsInQuestion, intents, normalizeBill, questionTerms, specialist } from "@/lib/legivoEvidence";
 import { tasks } from "@/lib/legivoTasks";
+import AutomaticNotes, {downloadNotes} from "./AutomaticNotes";
 import RecordingPicker from "./RecordingPicker";
 import MeetingReview from "./MeetingReview";
 import BillReview from "./BillReview";
 import Sources, { Filters } from "./Sources";
 
 const initialTask=(intent,meeting)=>Object.hasOwn(intents,intent)?intent:meeting?"meeting":"research";
-function downloadNotes(text){
-  const url=URL.createObjectURL(new Blob([text],{type:"text/plain;charset=utf-8"}));
-  const anchor=document.createElement("a");
-  anchor.href=url;anchor.download="Legivo-meeting-notes.txt";anchor.click();
-  setTimeout(()=>URL.revokeObjectURL(url),1000);
-}
 const card="rounded-xl border border-slate-200 bg-white p-4";
 
 function useHistory(){
@@ -228,6 +223,7 @@ export default function LegivoPanel({bill="",meeting="",version="",from="",inten
       topic?"Choose a bill from the results to summarize its text.":notes?"Get notes is free. Optional AI uses your question, profile and public excerpts. Charges may apply.":
       "AI uses your question, work profile and public excerpts. Keep private details out.":
       "Workspace sources stay private. AI is off."}</p>}
+    {notes&&publicOnly&&!record&&!busy&&<AutomaticNotes sessionId={selected.session_id}/>}
     {problem&&<p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-900">{problem}</p>}
     {notice&&<p role="status" className="rounded-lg bg-teal-50 p-3 text-sm text-teal-900">{notice}</p>}
     {busy==="search"&&<p role="status" className={card+" flex items-center gap-2 text-sm"}>

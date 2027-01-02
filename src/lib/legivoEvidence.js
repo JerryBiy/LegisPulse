@@ -90,6 +90,8 @@ export function reviewDraft({sources,entries,review,recording}){
   const lines=[task.name+" · "+(meeting?source.title:billLabel(source.bill)+" · "+source.version)];
   const groups=review.focused?[["Answer","Your question"],...task.groups]:task.groups;
   if(meeting)lines.push("Machine transcript excerpts. Check names, votes and dates against the recording.");
+  if(recording?.bills?.length)lines.push("Bills mentioned\n"+recording.bills.map(({bill,seconds})=>
+    bill+" ["+turnTime(seconds)+"] "+turnLink(recording.video,seconds)).join("\n"));
   for(const [label,heading] of groups){
     const items=entries.filter(e=>e.label===label);
     if(!items.length&&!meeting&&label!=="Answer")continue;

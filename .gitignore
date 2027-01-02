@@ -29,3 +29,7 @@ dist-ssr
 *.sw?
 .secrets.tmp
 supabase/.temp/
+__pycache__/
+*.pyc
+*.private
+worker/local-speech/data/
