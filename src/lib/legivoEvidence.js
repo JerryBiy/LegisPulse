@@ -1,7 +1,7 @@
 import diff from "fast-diff";
 
 // Shared, deterministic evidence contract. Safe to import in Node and the browser.
-export const PROMPT_VERSION = "ga-evidence-2";
+export const PROMPT_VERSION = "ga-evidence-3";
 export const intents = Object.freeze({
   research: "Research and summary", brief: "Committee briefing", draft: "Policy memo",
   meeting: "Meeting notes", fiscal: "Fiscal impact", compare: "Version review",
@@ -26,11 +26,17 @@ const guides = {
 export const specialist = intent => guides[intent] ?? guides.research;
 
 export function normalizeBill(value) {
-  const text=String(value||"").toUpperCase().replace(/\s+/g,"");
+  const text=String(value||"").toUpperCase().trim()
+    .replace(/^(HOUSE|SENATE)\s+(BILL|RESOLUTION)\b/,(_,chamber,kind)=>chamber[0]+kind[0])
+    .replace(/\s+/g,"").replace(/^([HS][BR])-(?=\d)/,"$1");
   return /^(HB|HR|SB|SR)\d+[A-Z]*$/.test(text)?text:null;
 }
+export function billsInQuestion(value){
+  return (String(value||"").match(/\b(?:[HS][BR]|(?:House|Senate)\s+(?:Bill|Resolution))\s*-?\s*\d+[a-z]*\b/gi)||[])
+    .map(normalizeBill).filter(Boolean);
+}
 export function billInQuestion(value) {
-  return normalizeBill(String(value||"").match(/\b(?:HB|HR|SB|SR)\s*\d+[a-z]*\b/i)?.[0]);
+  return billsInQuestion(value)[0]||null;
 }
 export function questionTerms(value) {
   return value.replace(/\b(?:how|what|why|when|where|which|would|could|should|does|do|is|the|there|any|please|give|show|me|changes?|summary|summarize|legislation|bills?|research|about|Georgia|affect|impact|status|latest|in|of|for|to|on|our)\b/gi," ")
@@ -71,6 +77,31 @@ export function rankSources(sources,preferences=[]) {
     String(p.value||"").toLowerCase().split(/[\s,;]+/).filter(t=>t.length>3)).slice(0,20);
   const score = row => terms.filter(t=>(row.title+" "+row.excerpt).toLowerCase().includes(t)).length;
   return terms.length?[...sources].sort((a,b)=>score(b)-score(a)):sources;
+}
+
+export const billLabel=bill=>String(bill||"").replace(/^([HS][BR])(\d)/,"$1 $2");
+export const reviewGroups=[["Proposal","What the bill does"],["For","Case for"],["Against","Case against"]];
+export function reviewDraft({sources,entries,review}){
+  const source=sources[0];
+  const lines=[billLabel(source.bill)+" · "+source.version];
+  for(const [label,heading] of reviewGroups){
+    const items=entries.filter(e=>e.label===label);
+    if(!items.length)continue;
+    if(label==="For")lines.push("Possible arguments · These interpretations describe potential effects.");
+    lines.push(heading+"\n"+items.map(e=>"• "+e.analysis+(e.page?" [p. "+e.page+"]":" [1]")).join("\n"));
+  }
+  const refs=review.codes.map(({code,page})=>"§ "+code+(page?" (p. "+page+")":""));
+  lines.push("Georgia Code sections cited in the document\n"+(refs.join(", ")||"No numbered sections found."));
+  lines.push("Source\n"+[review.publisher,review.document,source.issued,source.anchor,safeSource(source.url)].filter(Boolean).join(" · "));
+  const issue=review.issue;
+  const mixed=entries.some(e=>!e.extract)&&entries.some(e=>e.extract);
+  const extracted=entries.every(e=>e.extract);
+  const message=mixed?"Some findings come from a rule-based reading of the bill.":issue==="limited"?
+    "AI request limit reached. Showing a rule-based reading of the bill.":issue?
+    extracted?"AI analysis was unavailable. Showing a rule-based reading of the bill.":"Some statements could not be verified and were left out.":"";
+  const note=[review.archived&&"Using an archived copy because the live document was unavailable.",message].filter(Boolean).join(" ");
+  if(note)lines.push(note);
+  return {text:lines.join("\n\n"),gaps:[],review,entries,note};
 }
 
 function passageReview(versions,sources,gaps) {

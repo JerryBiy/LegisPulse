@@ -59,7 +59,7 @@ async function run(){
     await expect(/LC 52 2837RCS/)
     await shot('Knowledge')
     await go('/Legivo?bill=HB10&sessionId=9001')
-    await click('Prepare source draft')
+    await click('Sources only')
     await click('Save privately')
     await expect('Save new revision')
     await click('Save new revision')

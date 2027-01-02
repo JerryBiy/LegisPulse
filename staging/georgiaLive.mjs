@@ -6,6 +6,7 @@ import {createCommons,commonsMaster} from "../server/georgiaCommons.js";
 import {createGeorgiaDetails} from "../server/georgiaDetail.js";
 import {legisGaFetch} from "../server/lcRecheck.js";
 import {snapshot} from "../server/legivoIngest.js";
+import {createBillReader} from "../server/legivoBill.js";
 
 if(process.env.PULSE_OFFLINE==="true") throw Error("Live source checks are disabled");
 const commons=createCommons();
@@ -45,4 +46,19 @@ for(const {number,existing,agency,...fields} of cases) {
   assert.equal(result.extraction,"pdf");
   console.log(session.session_name,source.records.length,"matched IDs",number,
     bill.history.length,"actions",bill.votes.length,"votes",bill.texts.length,"drafts",result.lc);
+  if(!session.is_special){
+    const hb=source.records.find(r=>r.bill_number==="HB268");
+    const read=createBillReader({archive,details});
+    const doc=await read({ctx:{selected:session,sessions:[session]},question:"hb 268",
+      filters:{bill:hb.bill_number,version:"",query:"",scope:"official",meeting:""},
+      sources:[{state:"GA",session:session.session_id,visibility:"archive",kind:"bill",ref:"bill:"+hb.legiscan_id,
+        bill:hb.bill_number,url:hb.url}]});
+    assert.equal(doc.document,"GA-1033-69929-238529");
+    assert.equal(doc.pageCount,57);
+    assert.ok(doc.source.passages.some(p=>p.text.includes("panic alert system")));
+    assert.ok(doc.codes.some(c=>c.code==="20-2-591"&&c.page===4));
+    assert.ok(doc.codes.some(c=>c.code==="49-4A-8"));
+    assert.ok(!doc.codes.some(c=>c.code==="9-1-1"));
+    console.log("Legivo HB 268",doc.pageCount,"pages",doc.codes.length,"Code references");
+  }
 }

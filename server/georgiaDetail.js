@@ -74,7 +74,11 @@ function officialVersions(data,mirror,s){
     const name=string(v.name);
     // Local advertisements, fiscal notes and amendments are separate documents.
     const lc=extractLCNumber(name);
-    if(!copy&&(!lc||/\bamend(?:ment)?\b|\blocal ad\b|\bfiscal note\b/i.test(name)))continue;
+    // The passed text can be labeled "HB 268/AP*" with no LC number. Verify
+    // the printed measure instead of relying on a secondary index to admit it.
+    const passed=name.replace(/\s+/g,"").toUpperCase().match(/^((?:HB|SB|HR|SR)\d+[A-Z]*)\/AP\*?$/);
+    if(passed && passed[1]!==s.gaBill)continue;
+    if(!copy&&((!lc&&!passed)||/\bamend(?:ment)?\b|\blocal ad\b|\bfiscal note\b/i.test(name)))continue;
     if(copy&&lc&&extractLCNumber(copy.name)&&lc!==extractLCNumber(copy.name))continue;
     seen.add(id);
     const stamp=published.get(s.canonical+"@"+id);
@@ -82,7 +86,7 @@ function officialVersions(data,mirror,s){
     const sequence=v.versionNumber??v.version_number;
     versions.push({
       doc_id:id,name,lc,isCurrent:v.isCurrent===true,version_number:positive(sequence)?Number(sequence):null,
-      chamber:versionChamber(name),date,type:string(copy?.type)||name||"Bill text",
+      chamber:versionChamber(name),date,type:string(copy?.type)||(passed?"As passed":name)||"Bill text",
       mime:"application/pdf",state_link:origin+"/api/legislation/document/"+s.library+"/"+id,
       commons_id:copy&&published.has(s.canonical+"@"+id)?s.canonical+"@"+id:null
     });

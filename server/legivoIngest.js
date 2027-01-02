@@ -28,7 +28,7 @@ function fromHTML(text){
   return clean(parts.join(""));
 }
 
-export async function fromPDF(buffer,{verifyMetadata=null}={}) {
+export async function fromPDF(buffer,{verifyMetadata=null,reading=false}={}) {
   const pdf=await import("pdfjs-dist/legacy/build/pdf.mjs");
   const task=pdf.getDocument({data:new Uint8Array(buffer),isEvalSupported:false,disableFontFace:true,
     useSystemFonts:false,stopAtErrors:true,verbosity:0});
@@ -42,7 +42,14 @@ export async function fromPDF(buffer,{verifyMetadata=null}={}) {
       const page=await doc.getPage(i);
       try{
         const value=await page.getTextContent();
-        const body=clean(value.items.map(item=>item.str?item.str+(item.hasEOL?"\n":" "):"").join(""));
+        // Georgia prints consecutive line numbers in the left margin. Only
+        // remove isolated margin glyphs on reading copies. Leave the original
+        // snapshots, page anchors and checksums used by the importer intact.
+        const margin=item=>item.transform?.[4]<60 && /^\d{1,5}$/.test(item.str);
+        const numbers=reading?value.items.filter(margin).map(item=>Number(item.str)):[];
+        const numbered=numbers.length>=2 && numbers.every((n,i)=>i===0 || n===numbers[i-1]+1);
+        const body=clean(value.items.map(item=>numbered&&margin(item)?"\n":
+          item.str?item.str+(item.hasEOL?"\n":" "):"").join(""));
         if(!body || body.includes("\uFFFD"))review=true;
         if(content)content+="\n";
         anchors.push({label:"Page "+i,offset:Array.from(content).length});
@@ -65,9 +72,9 @@ function payloadBytes(text){
   if(typeof raw!=="string"||raw.length>maxLength)invalid();
   return Buffer.from(raw,"utf8");
 }
-async function extract(text){
+async function extract(text,reading){
   const bytes=payloadBytes(text);
-  if(bytes.subarray(0,5).toString("ascii")==="%PDF-")return fromPDF(bytes);
+  if(bytes.subarray(0,5).toString("ascii")==="%PDF-")return fromPDF(bytes,{reading});
   if(/pdf/i.test(text.mime||""))invalid();
   const raw=new TextDecoder("utf-8",{fatal:true}).decode(bytes);
   const html=/html/i.test(text.mime||"")||/<(?:html|body|p|div|table|section)\b/i.test(raw);
@@ -82,7 +89,7 @@ async function extract(text){
 
 // Fiscal documents require a separately approved fiscal-note source adapter.
 // Only the bill text connector below runs by default.
-export async function snapshot({identity,meta,text,kind="text"}){
+export async function snapshot({identity,meta,text,kind="text",reading=false}){
   const document=String(meta.doc_id||meta.text_id||meta.id||"");
   const linked=text.doc_id||text.text_id||text.id;
   if(!numeric(document)||String(linked)!==document||!["text","fiscal"].includes(kind)||
@@ -95,7 +102,7 @@ export async function snapshot({identity,meta,text,kind="text"}){
      Number(text.ga_legislation_id)!==Number(identity.ga_legislation_id)))invalid();
   const url=[text.state_link,meta.state_link,text.url,meta.url].map(safeSource).find(Boolean);
   if(!url)invalid();
-  const extracted=await extract({...text,mime:text.mime||meta.mime});
+  const extracted=await extract({...text,mime:text.mime||meta.mime},reading);
   const {content}=extracted;
   if(!content.trim()||content.includes("\0")||content.length>maxLength)invalid();
   const raw=content.slice(0,1500).match(/\bLC\s+\d{2,3}\s+\d{3,5}[a-z]*(?:[ \t]*\/[ \t]*[a-z]+\b|[ \t]+(?:RCS|SCS|HS|S|ERS|ER|SUB|AP|SB|CS|HL|HR|EC|AM|ENR|RH|RS|PH|PS)\b)?\b/i)?.[0]||null;

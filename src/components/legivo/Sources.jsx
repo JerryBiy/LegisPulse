@@ -70,7 +70,7 @@ export default function Sources({sources,ask=false}) {
           <summary className="cursor-pointer">Record details</summary>
           <p className="pt-1">{row.ref}</p><p>Indexed {dateText(row.indexed)}</p>
         </details>
-        {(row.kind==="version"||row.kind==="doc")&&<FullText source={row}/>}
+        {!row.direct&&(row.kind==="version"||row.kind==="doc")&&<FullText source={row}/>}
         <div className="mt-2 flex flex-wrap gap-4">
           {href&&<a className={linkClass} href={href} target="_blank" rel="noopener noreferrer">Open source <ExternalLink size={14}/></a>}
           {ask&&row.visibility==="archive"&&<Link className={linkClass} to={"/Legivo?"+params}>Ask Legivo <ArrowUpRight size={16}/></Link>}

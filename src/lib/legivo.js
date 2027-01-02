@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { currentScope, supabase } from "./supabase";
-import { assembleDraft, normalizeEvidence, queryArgs, rankSources, scopeMatches, PROMPT_VERSION } from "./legivoEvidence";
+import { assembleDraft, normalizeEvidence, queryArgs, rankSources, reviewDraft, scopeMatches, PROMPT_VERSION } from "./legivoEvidence";
 
 export const locationFields = ({team_id,state,session_id}) => ({team_id:team_id||null,state,session_id});
 export const dateText = date => date?new Date(date).toLocaleString():"Unknown";
@@ -29,11 +29,14 @@ export function useRevalidate(record,invalidate) {
           if(error||data?.[0]?.id!==record.saved)throw Error();
         }
         if(record.filters&&record.sources?.length){
-          const rows=await retrieve(record.selected,record.filters);
+          // Live PDFs are bound to the visible archive bill. Verify that
+          // original access record, instead of comparing it to a PDF excerpt.
+          const rows=await retrieve(record.selected,record.backing?.filters||record.filters);
           const byId=new Map(rows.map(row=>[row.ref,row]));
-          for(const source of record.sources){
+          for(const source of record.backing?[record.backing.source]:record.sources){
             const fresh=byId.get(source.ref);
-            if(!fresh||fresh.indexed!==source.indexed||fresh.excerpt!==source.excerpt||fresh.visibility!==source.visibility)throw Error();
+            if(!fresh||fresh.indexed!==source.indexed||fresh.excerpt!==source.excerpt||
+               fresh.url!==source.url||fresh.visibility!==source.visibility)throw Error();
           }
         }
       }catch{if(!disposed)latest.current()}
@@ -44,27 +47,33 @@ export function useRevalidate(record,invalidate) {
   },[record]);
 }
 
-async function requestAnalysis(selected,filters,intent,question) {
+async function requestAnalysis(selected,filters,intent,question,allowAI) {
   const key=currentScope();
   const {data}=await supabase.auth.getSession();
   if(!key || !data?.session || currentScope()!==key)throw Error("Access changed.");
   const response=await fetch("/api/legivo",{
-    method:"POST",cache:"no-store",redirect:"error",signal:AbortSignal.timeout(35000),
+    method:"POST",cache:"no-store",redirect:"error",signal:AbortSignal.timeout(90000),
     headers:{Authorization:"Bearer "+data.session.access_token,"Content-Type":"application/json"},
-    body:JSON.stringify({selected,filters,intent,question,allowPublicAI:true})
+    body:JSON.stringify({selected,filters,intent,question:allowAI?question:"",allowPublicAI:allowAI})
   });
   if(currentScope()!==key||[401,403].includes(response.status))throw Error("Access changed.");
-  if(!response.ok)return {outcome:response.status===422?"rejected":"unavailable"};
+  if(!response.ok){
+    const reason=(await response.json().catch(()=>null))?.reason;
+    return {outcome:response.status===422?"rejected":"unavailable",reason:response.status===429?"limited":reason};
+  }
   const result=await response.json();
   if(!scopeMatches(result?.selected,selected)||!result?.entries?.length||!result.sources?.length)throw Error("Access changed.");
-  return {...result,outcome:"verified"};
+  const outcome=!allowAI?"extract":result.entries.some(e=>!e.extract)?"verified":
+    result.review?.issue==="rejected"?"rejected":"unavailable";
+  return {...result,outcome};
 }
 
 export async function prepareDraft({selected,filters,intent,question,allowAI}) {
   const start=performance.now(),key=currentScope();
   let result=null;
-  if(allowAI && filters.scope==="official"){
-    try{result=await requestAnalysis(selected,filters,intent,question)}
+  const billReview=intent==="research"&&!!filters.bill&&!filters.meeting&&!filters.query.trim()&&filters.scope==="official";
+  if((allowAI||billReview) && filters.scope==="official"){
+    try{result=await requestAnalysis(selected,filters,intent,question,allowAI)}
     catch(error){
       if(error.message==="Access changed.")throw error;
       result={outcome:"unavailable"};
@@ -81,8 +90,9 @@ export async function prepareDraft({selected,filters,intent,question,allowAI}) {
     }
   }
   if(currentScope()!==key)throw Error("Access changed.");
-  const draft=assembleDraft(intent,sources,result?.entries,selected.profile);
-  const outcome=!sources.length?"no-evidence":result?.outcome||"extract";
+  const missing=billReview&&!result?.review&&!sources.some(s=>s.kind==="version"&&s.anchor?.startsWith("text"));
+  const draft=result?.review?reviewDraft(result):missing?{text:"",gaps:[]}:assembleDraft(intent,sources,result?.entries,selected.profile);
+  const outcome=!sources.length?"no-evidence":!allowAI?"extract":result?.outcome||"extract";
   const audit={
     ...locationFields(selected),intent,outcome,tool:filters.scope,model:result?.model||null,
     prompt_version:PROMPT_VERSION,sources:sources.length,tokens:result?.tokens||0,
@@ -90,7 +100,14 @@ export async function prepareDraft({selected,filters,intent,question,allowAI}) {
   };
   const {error}=await supabase.from("research_runs").insert(audit);
   if(error)draft.gaps.push("Run metadata could not be saved. Review access before trying again.");
-  if(outcome==="unavailable")draft.gaps.push("AI is disabled, busy or unavailable. Showing retrieved passages only.");
-  if(outcome==="rejected")draft.gaps.push("The response failed the evidence check. Showing retrieved passages only.");
-  return {...draft,selected,sources,filters,audit,ranked,refs:sources.map(s=>s.ref)};
+  if(missing){
+    draft.gaps.push(result?.reason==="limited"?"Too many requests. Try again in a minute.":filters.version?
+      "I couldn't verify that version. Check its document number or clear the version filter.":
+      !sources.length?"I couldn't find that bill in this Georgia session. Check the bill number or switch sessions.":
+      "I found the bill listing, but couldn't read its text. Open the official record below or try again shortly.");
+  }else if(!result?.review){
+    if(outcome==="unavailable")draft.gaps.push("AI is unavailable. Showing source passages only.");
+    if(outcome==="rejected")draft.gaps.push("The answer could not be verified. Showing source passages only.");
+  }
+  return {...draft,selected,sources,filters,audit,ranked,review:result?.review,backing:result?.backing,refs:sources.map(s=>s.ref)};
 }
