@@ -110,7 +110,22 @@ def process(job):
                    or not math.isfinite(cursor["offset"]) or not 0 <= cursor["offset"] < 86400
                    or type(cursor.get("heard")) is not bool):
         raise ValueError("invalid cursor")
-    part = worker.window(worker.playlist(video), cursor, live)
+    stream = worker.playlist(video)
+    simulated = job.get("replay") is True and live
+    if simulated:
+        if video != "1170095830" or not stream.is_endlist or stream.media_sequence:
+            raise ValueError("unverified rehearsal")
+        # Expose only the next part of the fixed recording as an expanding live
+        # playlist. Let the usual segment selector and recognizer do all work.
+        total = len(stream.segments)
+        visible = cursor.get("next", 0)
+        seconds = 0
+        while visible < total and seconds < 85:
+            seconds += stream.segments[visible].duration
+            visible += 1
+        stream.segments = stream.segments[:visible]
+        stream.is_endlist = False
+    part = worker.window(stream, cursor, live)
     if not part:
         return {"wait": True}
     offset, segments, following, complete = part
@@ -121,7 +136,8 @@ def process(job):
     turns = recognize(samples, offset)
     following["heard"] = bool(cursor.get("heard") or turns)
     return {"turns": turns, "position": following, "complete": complete, "bytes": size,
-            "restart": bool(not live and turns and not cursor.get("heard"))}
+            "restart": bool(not live and turns and not cursor.get("heard")),
+            **({"end_of_broadcast": following["next"] >= total} if simulated else {})}
 
 
 def check():
@@ -150,5 +166,5 @@ if __name__ == "__main__":
         print(json.dumps(answer, allow_nan=False, separators=(",", ":")))
     except Exception as exc:
         # Media exceptions can include signed links. Keep those out of logs.
-        print("Public speech unavailable:", type(exc).__name__, file=sys.stderr)
+        print("Public speech unavailable:", type(exc).__name__, getattr(exc, "code", 0), file=sys.stderr)
         sys.exit(1)

@@ -20,9 +20,14 @@ export function runWindow(job,python='python3'){
     const child=spawn(python,args,{
       timeout:150000,killSignal:'SIGKILL',windowsHide:true,
       env:{PATH:process.env.PATH,SystemRoot:process.env.SystemRoot,LANG:'C.UTF-8',PYTHONUTF8:'1'},
-      stdio:['pipe','pipe','ignore']
+      stdio:['pipe','pipe','pipe']
     })
-    let raw=''
+    let raw='',failure='worker'
+    child.stderr.on('data',data=>{
+      // Never include signed media URLs, stderr or speech content in diagnostics.
+      const code=String(data).match(/^Public speech unavailable: ([a-zA-Z]{1,40}) (\d{1,3})\s*$/)
+      if(code)failure=code[1]+'-'+code[2]
+    })
     child.on('error',reject)
     child.stdin.on('error',()=>{})
     child.stdout.setEncoding('utf8')
@@ -31,11 +36,11 @@ export function runWindow(job,python='python3'){
       if(raw.length>480000)child.kill('SIGKILL')
     })
     child.on('close',code=>{
-      if(code||code===null||raw.length>480000)return reject(Error('Speech process failed'))
+      if(code||code===null||raw.length>480000)return reject(Object.assign(Error('Speech process failed'),{failure}))
       try{resolve(JSON.parse(raw))}catch{reject(Error('Invalid worker result'))}
     })
     const {video_id,status,position}=job
-    child.stdin.end(job.check_only?'':JSON.stringify({video_id,status,position}))
+    child.stdin.end(job.check_only?'':JSON.stringify({video_id,status,position,replay:job.replay===true}))
   })
 }
 
@@ -80,14 +85,16 @@ export function buildSpeechHandler({env=process.env,getClient=budgetClient,proce
     const reply=status=>{res.writeHead(status,{'Cache-Control':'no-store'});res.end()}
     if(env.PULSE_OFFLINE==='true'||req.method!=='POST')return reply(404)
     if(running)return reply(409)
-    let ticket
+    let ticket,replay
     try{
       let body=''
       for await(const chunk of req){
         body+=chunk
         if(body.length>256)return reply(413)
       }
-      ticket=JSON.parse(body)?.ticket
+      const request=JSON.parse(body)
+      ticket=request?.ticket
+      replay=request?.replay===true
       if(typeof ticket!=='string'||!nonce.test(ticket))return reply(401)
     }catch{return reply(400)}
     if(running)return reply(409)
@@ -98,7 +105,10 @@ export function buildSpeechHandler({env=process.env,getClient=budgetClient,proce
       if(error)return reply(503)
       if(!job?.lease)return reply(401)
       reply(202)
-      await processJob(db,job)
+      if(job.check_only&&replay){
+        const {processReplay}=await import('./speechReplay.js')
+        await processReplay(db,job,ticket,{processJob,run:runWindow})
+      }else await processJob(db,job)
     }catch{
       if(!res.headersSent)reply(503)
       else console.error('[public-speech] lease will expire')

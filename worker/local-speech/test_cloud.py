@@ -40,6 +40,22 @@ class CloudSpeech(TestCase):
             self.assertEqual(last["position"]["next"], 40)
             self.assertEqual((last["turns"], last["restart"], last["complete"]), ([], False, True))
 
+    def test_rehearsal_shows_only_a_growing_live_prefix_of_fixed_public_recording(self):
+        job = {"video_id": "1170095830", "status": "live", "replay": True}
+        with patch.object(cloud.worker, "playlist", side_effect=lambda _: stream(40)), \
+                patch.object(cloud.worker, "read_audio", return_value=b"audio"), \
+                patch.object(cloud, "decode", return_value=[1]), \
+                patch.object(cloud, "recognize", return_value=[]):
+            with self.assertRaises(ValueError):
+                cloud.process({**job, "video_id": "12345678"})
+            first = cloud.process(job)
+            self.assertFalse(first["complete"] or first["end_of_broadcast"])
+            self.assertEqual(first["position"], {"next": 29, "offset": 87, "live": True, "heard": False})
+            next_part = cloud.process({**job, "position": first["position"]})
+            self.assertTrue(next_part["end_of_broadcast"])
+            self.assertFalse(next_part["complete"])
+            self.assertEqual(next_part["position"]["next"], 40)
+
     def test_bounded_slices_cover_every_sample(self):
         samples = cloud.array("h", [1]) * (cloud.RATE * 85)
         start = 0

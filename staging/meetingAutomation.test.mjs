@@ -57,15 +57,15 @@ test("Notes join sentence fragments, extract bill mentions and preserve verified
 });
 
 // Minimal PostgREST adapter for scheduled runs. No web calls or API credentials.
-function fixture(){
+function fixture(run){
   const rows=[];
   const db={from(name){
-    let data=name==="ga_meeting_briefs"?rows:name==="bill_session_sync_state"?sessions:[];
+    let data=name==="legivo_replay_runs"?[run]:name===(run?"legivo_replay_meetings":"ga_meeting_briefs")?rows:name==="bill_session_sync_state"?sessions:[];
     let upsert,patch,one=false;
     const api={select:()=>api,order:()=>api,limit:()=>api,gte:()=>api,maybeSingle(){one=true;return api},
       eq(k,v){data=data.filter(a=>a[k]===v);return api},in(k,v){data=data.filter(a=>v.includes(a[k]));return api},
       upsert(row){upsert=row;return api},update(row){patch=row;return api},
-      then(done){if(upsert)rows.push({turns:[],...upsert});if(patch)for(const row of data)Object.assign(row,patch);
+      then(done){if(upsert)rows.push({turns:[],notes:{entries:[],bills:[]},...upsert});if(patch)for(const row of data)Object.assign(row,patch);
         done({data:one?data[0]:data,error:null})}};
     return api;
   }};
@@ -117,4 +117,36 @@ test("Pending rooms are rechecked during other rotations and replay speech repla
   assert.deepEqual(rows[0].turns,final);
   assert.equal(rows[0].status,"ready");
   assert.equal(rows[0].notes.entries[0].label,"Decision");
+});
+
+test("Only a matching test ticket can simulate a live to recording transition in the isolated store",async()=>{
+  const {processReplay,sandbox}=await import("../server/speechReplay.js");
+  const {processSpeech}=await import("../server/cloudSpeech.js");
+  const control={id:1,phase:"live",position:{},events:[],ticket:"valid"};
+  const {db,rows}=fixture(control);
+  assert.throws(()=>sandbox(db).from("private_meetings"));
+  const results=[];
+  db.rpc=async(_,args)=>{results.push(args.p_result)};
+  const claim={lease:"held"};
+  const settings={
+    processJob:(db,job,props)=>processSpeech(db,job,{...props,room:()=>true}),
+    lookup:async id=>({id,title:"3.3.26 Technology & Infrastructure Innovation",day:"2026-03-03",chamber:"House"}),
+    run:async job=>{
+      const live=job.status==="live";
+      return {turns,position:{next:14,offset:42,heard:true,live},bytes:1234,restart:!live,complete:!live,end_of_broadcast:live}
+    }
+  };
+  await processReplay(db,claim,"invalid",settings);
+  assert.equal(rows.length,0);
+  await processReplay(db,claim,"valid",settings);
+  assert.equal(control.phase,"recording",control.error_code);
+  assert.equal(control.live_copy.status,"live");
+  control.ticket="again";
+  await processReplay(db,claim,"again",settings);
+  assert.equal(control.phase,"done",control.error_code);
+  assert.deepEqual(results,["failed","verified","verified"]);
+  assert.equal(rows.length,1);
+  assert.equal(rows[0].status,"ready");
+  assert.deepEqual(rows[0].notes,control.live_copy.notes);
+  assert.equal(rows[0].turns.length,turns.length);
 });
