@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  differentLC, legivoContext, priorityBills, professionalViews, sessionOptions, sessionCaption
+  differentLC, legivoContext, pastSession, priorityBills, professionalViews, sessionOptions, sessionCaption, xAvailability
 } from "../src/components/experience/priorities.js";
 
 const selected = { state:"GA", session_id:9001 };
@@ -41,6 +41,54 @@ test("LC updates need both identifiers and never predict textual changes", () =>
   assert.equal(differentLC(input.versions.HB7),true);
   const row = priorityBills({...input,profile:"analyst",bills:[bill("HB7",{url:"https://example.test"})]})[0];
   assert.equal(row.reason,"Check versions");
+});
+
+test("Recent actions outrank old tracked votes, with adopted commemorations still searchable", () => {
+  const args = {...input,profile:"representative",tracked:["HR8","HB5"],bills:[
+    bill("HR8",{title:"A local teacher; recognize and commend",last_action:"House Read and Adopted"}),
+    bill("HB5",{last_action_date:"2025-01-07",last_action:"House Passed/Adopted"}),
+    bill("HB6",{last_action_date:"2025-03-04",last_action:"Senate Referred"}),
+    bill("HR7",{last_action_date:"2025-03-03",title:"Propose a constitutional amendment",last_action:"House Passed/Adopted"}),
+  ]};
+  const priorities = priorityBills(args);
+  assert.deepEqual(priorities.map(r=>r.bill.bill_number),["HR7","HB6","HB5","HR8"]);
+  assert.equal(priorities.at(-1).reason,"Adopted resolution");
+  assert.equal(priorities.at(-1).follows,true);
+  assert.deepEqual(priorityBills({...args,activity:true}).map(r=>r.bill.bill_number),["HB6","HR7","HB5","HR8"]);
+});
+
+test("Only unreviewed LC changes can lift old actions, and never refresh archive or official activity dates", () => {
+  const versions = {HB7:{...input.versions.HB7,lc_changed_at:"2025-04-14T12:00:00Z"}};
+  const args = {...input,versions,profile:"analyst",now:Date.parse("2025-04-15"),bills:[
+    bill("HB7",{last_action_date:"2025-01-05",last_action:"Introduced"}),
+    bill("HB9",{last_action_date:"2025-04-12",last_action:"Senate Referred"}),
+  ]};
+  assert.equal(priorityBills(args)[0].bill.bill_number,"HB7");
+  assert.equal(priorityBills({...args,archived:true})[0].bill.bill_number,"HB9");
+  assert.equal(priorityBills({...args,activity:true})[0].bill.bill_number,"HB9");
+  const reviewed = priorityBills({...args,versions:{HB7:{...versions.HB7,change_seen:true}}});
+  assert.equal(reviewed[0].bill.bill_number,"HB9");
+  assert.equal(reviewed[1].changed,false);
+});
+
+test("Past sessions follow the selected Georgia session year and archive flag", () => {
+  const session = {year_start:2025,year_end:2026};
+  assert.equal(pastSession(session,new Date("2027-01-01T04:59:00Z")),false);
+  assert.equal(pastSession(session,new Date("2027-01-01T05:00:00Z")),true);
+  assert.equal(pastSession({...session,prior:true},new Date("2026-12-01")),true);
+  assert.equal(pastSession(null),false);
+});
+
+test("X shows Georgia activity on unpaid, missing, invalid or stale syncs", () => {
+  const now = Date.parse("2026-06-07T10:02:00Z");
+  const fresh = {last_success_at:"2026-06-07T10:01:00Z"};
+  assert.equal(xAvailability(fresh,now).unavailable,false);
+  const unpaid = xAvailability({...fresh,last_error:"HTTP 402 payment required"},now);
+  assert.equal(unpaid.unavailable,true);
+  assert.equal(unpaid.credits,true);
+  for (const status of [null,{last_success_at:"invalid"},{last_success_at:"2026-06-07T09:00:00Z"}]) {
+    assert.equal(xAvailability(status,now).unavailable,true);
+  }
 });
 
 test("recent dates and natural bill numbers break ties, only priorities affect topic ranking", () => {

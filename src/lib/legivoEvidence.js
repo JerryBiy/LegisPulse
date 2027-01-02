@@ -2,7 +2,7 @@ import diff from "fast-diff";
 import {tasks,noFinding,turnLink,turnTime} from "./legivoTasks.js";
 
 // Shared, deterministic evidence contract. Safe to import in Node and the browser.
-export const PROMPT_VERSION = "ga-evidence-4";
+export const PROMPT_VERSION = "ga-evidence-5";
 export const intents = Object.freeze({
   research: tasks.research.name, brief: tasks.brief.name, draft: "Policy memo",
   meeting: tasks.meeting.name, fiscal: "Fiscal impact", compare: "Version review",
@@ -29,11 +29,14 @@ export const specialist = intent => guides[intent] ?? guides.research;
 export function normalizeBill(value) {
   const text=String(value||"").toUpperCase().trim()
     .replace(/^(HOUSE|SENATE)\s+(BILL|RESOLUTION)\b/,(_,chamber,kind)=>chamber[0]+kind[0])
-    .replace(/\s+/g,"").replace(/^([HS][BR])-(?=\d)/,"$1");
+    .replace(/\s+/g,"").replace(/^([HS][BR])-(?=\d)/,"$1").replace(/(\d)-EX$/,"$1EX");
   return /^(HB|HR|SB|SR)\d+[A-Z]*$/.test(text)?text:null;
 }
+export function billForSession(number,session) {
+  return number && (session?.special ?? session?.is_special) ? number.replace(/(\d)EX$/,"$1") : number;
+}
 export function billsInQuestion(value){
-  return (String(value||"").match(/\b(?:[HS][BR]|(?:House|Senate)\s+(?:Bill|Resolution))\s*-?\s*\d+[a-z]*\b/gi)||[])
+  return (String(value||"").match(/\b(?:[HS][BR]|(?:House|Senate)\s+(?:Bill|Resolution))\s*-?\s*\d+(?:[\s-]*EX|[a-z]*)\b/gi)||[])
     .map(normalizeBill).filter(Boolean);
 }
 export function billInQuestion(value) {
@@ -113,7 +116,14 @@ export function reviewDraft({sources,entries,review,recording}){
   const method=meeting?"transcript excerpts":"a rule-based reading of the bill";
   const message=review.issue&&extracted?(review.issue==="limited"?"AI request limit reached.":"AI analysis was unavailable.")+" Showing "+method+".":
     entries.some(e=>e.extract)&&!extracted?"Some findings come directly from "+method+".":"";
-  const note=[review.archived&&"Using an archived copy because the live document was unavailable.",message].filter(Boolean).join(" ");
+  const coverage=!meeting&&!extracted&&review.requestedAI
+    ?review.excerptPages&&review.pageCount>1
+      ?"AI used excerpts from "+review.excerptPages+" of "+review.pageCount+" pages."
+      :"AI used selected excerpts."
+    :"";
+  const incomplete=review.partialAnswer&&entries.some(e=>e.label==="Answer")
+    ?"Some parts need checking. Read the cited provisions for conditions and exceptions.":"";
+  const note=[review.archived&&"Using an archived copy because the live document was unavailable.",coverage,incomplete,message].filter(Boolean).join(" ");
   if(note)lines.push(note);
   return {text:lines.join("\n\n"),gaps:[],review,entries,note,recording};
 }

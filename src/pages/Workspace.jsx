@@ -1,15 +1,23 @@
 import { useState } from "react"
-import { Link, useSearchParams } from "react-router-dom"
+import { Link, useLocation, useSearchParams } from "react-router-dom"
 import { ClipboardList, ListChecks } from "lucide-react"
 import { billInQuestion, billLabel, normalizeBill, safeSource } from "@/lib/legivoEvidence"
+import { taskSource } from "@/lib/legivoFollowup"
+import { currentScope } from "@/lib/supabase"
 import VersionReview from "@/components/bills/VersionReview"
 import { date, field, labels, link, panel, primary, secondary, WorkflowPage } from "@/components/workflows/Common"
 
-function Tasks({ data, save, selectedTask, draft, bill, selected }) {
+function TaskSource({title}) {
+  const source = taskSource(title)
+  return source && <a className={link+" ml-2"} href={source.href} target="_blank" rel="noopener noreferrer">Read p. {source.page}</a>
+}
+
+function Tasks({ data, save, selectedTask, draft, bill, selected, followUp }) {
   const [all, setAll] = useState(false)
-  const [title, setTitle] = useState(bill ? "Follow up on " + billLabel(bill) : "")
+  const [title, setTitle] = useState(followUp?.title || (bill ? "Follow up on " + billLabel(bill) : ""))
   const [time, setTime] = useState("")
   const [shared, setShared] = useState(false)
+  const TitleField = followUp ? "textarea" : "input"
   const tasks = data.tasks.filter(t => all || t.state === "open" || t.id === selectedTask)
   async function add(event) {
     event.preventDefault()
@@ -27,8 +35,13 @@ function Tasks({ data, save, selectedTask, draft, bill, selected }) {
     </div>
     <form className="space-y-3" onSubmit={add}>
       <label className="block">New task
-        <input id="new-workspace-task" className={field} value={title} required maxLength={180} placeholder="Prepare a hearing checklist" onChange={e => setTitle(e.target.value)} />
+        <TitleField rows={followUp ? 4 : undefined} id="new-workspace-task" className={field} value={title} required maxLength={180} placeholder="Prepare a hearing checklist" onChange={e => setTitle(e.target.value)} />
       </label>
+      {followUp?.original && title === followUp.title && <details className="text-xs leading-5 text-slate-600">
+        <summary className="cursor-pointer">Shortened to fit 180 characters · Show original</summary>
+        <p className="break-words">{followUp.original}</p>
+      </details>}
+      <TaskSource title={title}/>
       {draft && <button type="button" className={link} onClick={() => {setTitle(("Follow up · " + draft.title).slice(0,180));document.getElementById("new-workspace-task")?.focus()}}>Use draft title</button>}
       <label className="block">Due date and time <span className="text-xs">(local, optional)</span>
         <input className={field + " min-w-0"} type="datetime-local" value={time} onChange={e => setTime(e.target.value)} />
@@ -49,6 +62,7 @@ function Tasks({ data, save, selectedTask, draft, bill, selected }) {
         <p className="text-xs text-slate-600">
           {task.shared ? "Shared" : "Private"} · {task.state}
           {number&&<Link className={link+" ml-2"} to={"/Dashboard?bill="+number+"&session="+selected.session_id}>Open {billLabel(number)}</Link>}
+          <TaskSource title={task.title}/>
           {task.due_at && <span className={task.state === "open" && Date.parse(task.due_at) < Date.now() ? "font-medium text-red-800" : ""}> · Due {date(task.due_at)}</span>}
         </p>
         {((task.mine && (!task.shared || data.collaborate)) || (task.shared && data.admin)) &&
@@ -151,12 +165,14 @@ function Review({ draft, selected, save }) {
 
 function Queue({ data, save, selected }) {
   const [params, setParams] = useSearchParams()
+  const {state} = useLocation()
   const [filter, setFilter] = useState("pending")
   const [search, setSearch] = useState("")
   const reviews = data.reviews.filter(r => (filter === "all" || r.status === filter || (filter === "outbox" && r.approval))
     && (r.title + " " + labels[r.kind]).toLowerCase().includes(search.toLowerCase().trim()))
   const bill = params.get("sessionId")===String(selected.session_id) && params.get("state")===selected.state
     ? normalizeBill(params.get("bill")) : null
+  const followUp = bill && state?.scope === currentScope() && state.legivoTask?.bill === bill ? state.legivoTask : null
   const active = params.get("review")
   const draft = active ? data.reviews.find(r => r.id === active) : null
   return <>
@@ -199,7 +215,7 @@ function Queue({ data, save, selected }) {
             <p className="mt-4 text-xs text-slate-600">Up to 150 drafts from the last 90 days, with pending reviews first. Nothing is sent externally.</p>
           </section>}
       </div>
-      <Tasks key={bill||"tasks"} bill={bill} selected={selected} data={data} save={save} selectedTask={params.get("task")} draft={draft} />
+      <Tasks key={followUp?.title||bill||"tasks"} followUp={followUp} bill={bill} selected={selected} data={data} save={save} selectedTask={params.get("task")} draft={draft} />
     </div>
   </>
 }

@@ -1,10 +1,12 @@
 import { meetingTime } from "@/lib/georgiaTime";
+import { billForSession } from "@/lib/legivoEvidence";
 import { GeorgiaAvailability } from "@/components/legislative/SessionChoices";
 import React, { useState, useMemo, useEffect, useRef, useCallback } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/apiClient";
 import { Link } from "react-router-dom";
-import AutomaticNotes from "@/components/legivo/AutomaticNotes";
+import AutomaticNotes, { AutomaticNotesLink } from "@/components/legivo/AutomaticNotes";
+import { meetingWorkspaceUrl } from "@/services/meetingWorkflow";
 import {
   fetchCachedMeetings,
   syncMeetingsRange,
@@ -174,8 +176,11 @@ export default function MeetingIntelligence() {
   }, [transcripts]);
 
   const trackedKeySet = useMemo(
-    () => new Set(trackedBills.map((b) => billKey(b))),
-    [trackedBills],
+    () => new Set(trackedBills.flatMap(b => {
+      const key = billKey(b);
+      return selectedSession?.special ? [key, key + "EX"] : [key];
+    })),
+    [trackedBills, selectedSession?.special],
   );
 
   // Phase buckets
@@ -225,7 +230,7 @@ export default function MeetingIntelligence() {
           state,
         );
         // Tracked-bill matches → agenda alerts
-        const matches = matchTrackedBills(agendaBills, trackedBills);
+        const matches = matchTrackedBills(agendaBills.map(b => billForSession(b,selectedSession)), trackedBills);
         if (matches.length) {
           await api.meetingIntel.alerts.createMany(
             matches.map((bn) => ({
@@ -260,6 +265,7 @@ export default function MeetingIntelligence() {
       trackedBills,
       queryClient,
       refreshTranscripts,
+      selectedSession,
       selectedSessionId,
       sessionScopeKey,
       state,
@@ -1094,6 +1100,10 @@ function MeetingDetail({
                 <FileText className="w-4 h-4" /> Parse agenda
               </Button>
             )}
+            {meeting.start_time && <Button variant="outline" size="sm" asChild>
+              <Link to={meetingWorkspaceUrl(meeting,sessionId,state)} state={{meeting}}>Open working agenda</Link>
+            </Button>}
+            <AutomaticNotesLink meeting={meeting} sessionId={sessionId} compact/>
             {transcript?.id && (segments.length > 0 || transcript.transcript_text?.trim()) && (
               <Button variant="outline" size="sm" asChild>
                 <Link to={"/Legivo?" + new URLSearchParams({intent:"meeting",meeting:"capture:"+transcript.id,

@@ -93,6 +93,20 @@ function officialVersions(data,mirror,s){
   }
   return versions.sort((a,b)=>Number(b.isCurrent)-Number(a.isCurrent)||b.version_number-a.version_number||String(b.date||"").localeCompare(a.date||""));
 }
+// Georgia's keyword index also returns floor amendments. Keep them out of
+// bill.texts, draft generation, version comparisons and the regular PDF route.
+function relatedAmendments(data,s,texts) {
+  const seen=new Set(texts.map(v=>v.doc_id));
+  return list(data?.versions).flatMap(v=>{
+    const id=Number(v?.id),name=string(v?.name);
+    if(!positive(v?.id)||seen.has(id)||!/\b(?:amend(?:ment)?s?|[HS](?:CS)?FA)\b/i.test(name))return [];
+    const number=name.toUpperCase().match(/\b[HS][BR]\s*\d+[A-Z]*\b/)?.[0]?.replace(/\s/g,"");
+    if(number && number!==s.gaBill)return [];
+    seen.add(id);
+    return [{doc_id:id,name,amendment:true,mime:"application/pdf",
+      state_link:origin+"/api/legislation/document/"+s.library+"/"+id}];
+  });
+}
 function sponsors(data,mirror,record){
   const copies=list(mirror?.sponsors_json);
   const rows=list(data?.sponsors).length?data.sponsors:copies;
@@ -139,6 +153,7 @@ function normalize(r,s,data,mirror){
   }
   const committees=list(data?.committees).filter(v=>positive(v?.id)&&string(v.name)&&
     (!v.sessionId||Number(v.sessionId)===Number(r.ga_session_id))).map(v=>({committee_id:Number(v.id),name:string(v.name)}));
+  const texts=officialVersions(data,mirror,s);
   const current=string(r.current_committee);
   const committee=current?committees.find(c=>c.name===current)||{name:current}:committees.length===1?committees[0]:null;
   return {
@@ -151,7 +166,7 @@ function normalize(r,s,data,mirror){
     status_date:history[0]?.date||day(mirror?.status_date,s)||day(r.last_action_date,s),
     state_link:link,url:link,chamber:r.bill_number.startsWith("H")?"house":"senate",committee,committees,
     history,votes:voteRows(data,mirror,s,link),sponsors:sponsors(data,mirror,r),
-    texts:officialVersions(data,mirror,s),source:data?"Georgia General Assembly":"Georgia Commons"
+    texts,amendments:relatedAmendments(data,s,texts),source:data?"Georgia General Assembly":"Georgia Commons"
   };
 }
 
@@ -207,11 +222,12 @@ export function createGeorgiaDetails({official,commons,send=fetch}={}){
     try{return await pending}
     catch(error){if(cache.get(key)?.pending===pending)cache.delete(key);throw error}
   }
-  async function text(record,docId){
+  async function text(record,docId,includeAmendments=false){
     if(!positive(docId))fail("Invalid document number",400);
     const s=scope(record);
     const bill=await detail(record);
-    const version=bill.texts.find(item=>item.doc_id===Number(docId));
+    const version=bill.texts.find(item=>item.doc_id===Number(docId))||
+      (includeAmendments&&bill.amendments.find(item=>item.doc_id===Number(docId)));
     if(!version)fail("Unlinked Georgia document",404);
     const meta={...version,bill_id:bill.bill_id,session_id:bill.session_id,state:"GA",
       ga_session_id:bill.ga_session_id,ga_legislation_id:bill.ga_legislation_id};
@@ -228,5 +244,5 @@ export function createGeorgiaDetails({official,commons,send=fetch}={}){
     checkPrintedIdentity(content,record,s,version);
     return {...meta,content,mime:"text/plain",source:"Georgia Commons",state_link:url,official_url:version.state_link};
   }
-  return {bill:async record=>structuredClone(await detail(record)),text};
+  return {bill:async record=>structuredClone(await detail(record)),text:(r,id)=>text(r,id),preview:(r,id)=>text(r,id,true)};
 }

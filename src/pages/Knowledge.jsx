@@ -8,6 +8,7 @@ import { supabase } from "@/lib/supabase";
 import { useWorkspace } from "@/lib/WorkspaceContext";
 import { actionClass, dateText, fieldClass, linkClass, locationFields, retrieve, useRevalidate } from "@/lib/legivo";
 import { isStale, normalizeBill } from "@/lib/legivoEvidence";
+import FullTextResults from "@/components/legivo/FullTextResults";
 import Sources, { Filters } from "@/components/legivo/Sources";
 
 const card="rounded-xl border border-slate-200 bg-white p-4";
@@ -22,14 +23,14 @@ function Health({health}) {
     </div>
     {isLoading?<p role="status">Checking archive…</p>:isError?<p role="alert">Could not check coverage. Refresh to retry.</p>:<>
       <dl className="my-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {[["Bills",data.bills],["Version files",data.versions],["Meetings",data.meetings],["Workspace files",data.documents]].map(([name,count])=>
+        {[["Bills",data.bills],["Saved versions",data.versions],["Meetings",data.meetings],["Workspace files",data.documents]].map(([name,count])=>
           <div key={name} className="rounded-lg bg-slate-50 p-3"><dt className="text-xs text-slate-600">{name}</dt><dd className="mt-1 text-xl font-semibold tabular-nums">{count.toLocaleString()}</dd></div>)}
       </dl>
       <p className="text-xs leading-5 text-slate-600">Bill sync {dateText(data.updated)} · Version import {dateText(data.lastImport)}</p>
       <p className="text-xs leading-5 text-slate-600">{data.duplicates} duplicate content groups · {data.review} files with missing dates or OCR warnings</p>
       {(isStale(data.updated)||!data.versions||data.failures?.length>0)&&<div className="mt-3 space-y-1 rounded-lg bg-amber-50 p-3 text-sm text-amber-950">
         {isStale(data.updated)&&<p>Archive freshness is unconfirmed. Verify current actions with the publisher.</p>}
-        {!data.versions&&<p>No full text is indexed for this session. Bill summaries may still be available.</p>}
+        {!data.versions&&<p>No versions are saved locally for this session. Search public bill text directly through Georgia.</p>}
         {data.failures.map(item=><p key={item.bill_number}>{item.bill_number} · {item.outcome} · {dateText(item.attempted_at)}</p>)}
         {!!data.failures.length&&<p>Ask the archive operator to review the listed bills and retry the import.</p>}
       </div>}
@@ -165,6 +166,7 @@ export default function Knowledge() {
           <label className="block text-sm font-semibold">Bill number or keywords
             <input className={fieldClass} maxLength={180} type="search" value={filters.query} placeholder="HB 268, committee or topic" onChange={e=>change("query",e.target.value)}/>
           </label>
+          {filters.scope==="official"&&!filters.bill&&!filters.meeting&&!filters.version&&<p className="text-xs text-slate-600">Public phrases also search the Georgia General Assembly’s bill text.</p>}
           <details open={!!filters.bill||!!filters.version||undefined}>
             <summary className="mb-2 cursor-pointer text-sm font-medium text-slate-700">Source filters{filters.scope!=="official"?" · Workspace included":""}</summary>
             <Filters filters={filters} change={change}/>
@@ -176,13 +178,15 @@ export default function Knowledge() {
         </form>
         <Documents onChange={()=>{setRecord(null);health.refetch()}}/>
       </div>
-      <section className="min-w-0">
+      <section className="min-w-0 space-y-4">
+        {record?.filters.scope==="official"&&!record.filters.bill&&!record.filters.version&&!record.filters.meeting&&
+          <FullTextResults query={record.filters.query} immediate/>}
         {problem?<p role="alert" className="rounded-lg bg-rose-50 p-4 text-sm text-rose-900">{problem}</p>:
-          record?.sources.length?<><h2 className="mb-2 font-semibold">Top matches · {record.sources.length}</h2><Sources sources={record.sources} ask/></>:
+          record?.sources.length?<><h2 className="mb-2 font-semibold">Saved sources · {record.sources.length}</h2><Sources sources={record.sources} ask/></>:
             <div className={card+" text-sm leading-6 text-slate-600"}>
-              <h2 className="mb-2 text-base font-semibold text-slate-900">{busy?"Searching…":record?"No matching records":"Find a source"}</h2>
+              <h2 className="mb-2 text-base font-semibold text-slate-900">{busy?"Searching…":record?"No matches in saved sources":"Find a source"}</h2>
               {record?"Check the selected session, remove a filter or include authorized workspace material.":
-                "Search Georgia bills and archived meetings. Enter a bill number to see its indexed versions. Include workspace sources to find your documents, agendas, notes and permitted transcript excerpts."}
+                "Search bill text in the selected session or enter a bill number for saved versions. Include workspace sources to find your documents, agendas, notes and permitted transcript excerpts."}
             </div>}
       </section>
     </div>

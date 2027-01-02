@@ -1,5 +1,7 @@
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import FullTextResults from "./FullTextResults";
+import { textPhrase } from "@/lib/billSearch";
 import BillLookup, { useBillCatalog } from "./BillLookup";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowUp, BookOpen, Check, Download, History, Loader2, Pencil, Save, SlidersHorizontal, ThumbsDown, ThumbsUp, Trash2 } from "lucide-react";
@@ -7,7 +9,7 @@ import { useWorkspace } from "@/lib/WorkspaceContext";
 import { useWorkflows } from "@/lib/workflows";
 import { supabase } from "@/lib/supabase";
 import { actionClass, dateText, fieldClass, linkClass, locationFields, prepareDraft, useRevalidate } from "@/lib/legivo";
-import { billLabel, billsInQuestion, intents, normalizeBill, questionTerms, specialist } from "@/lib/legivoEvidence";
+import { billLabel, billForSession, billsInQuestion, intents, normalizeBill, questionTerms, specialist } from "@/lib/legivoEvidence";
 import { tasks } from "@/lib/legivoTasks";
 import AutomaticNotes, {downloadNotes,useAutomaticMeetings} from "./AutomaticNotes";
 import RecordingPicker from "./RecordingPicker";
@@ -49,6 +51,7 @@ export default function LegivoPanel({bill="",meeting="",version="",video="",from
     return {bill:notes||startWithBill?"":bill,meeting:notes?meeting:"",version:notes?"":version,
       scope:notes&&meeting&&!meeting.startsWith("meeting:")?"workspace":"official",query:""};
   });
+  const [textSearch,setTextSearch]=useState("");
   const [options,setOptions]=useState(false);
   const [browse,setBrowse]=useState(false);
   const [editing,setEditing]=useState(false);
@@ -60,7 +63,7 @@ export default function LegivoPanel({bill="",meeting="",version="",video="",from
   const [notice,setNotice]=useState("");
   const history=useHistory();
   const workflows=useWorkflows();
-  const clear=()=>{setRecord(null);setBody("");setTitle("");setNotice("");setEditing(false)};
+  const clear=()=>{setTextSearch("");setRecord(null);setBody("");setTitle("");setNotice("");setEditing(false)};
   useRevalidate(record,()=>{
     clear();
     setProblem("Source access or content changed. Search again to refresh the evidence.");
@@ -123,7 +126,7 @@ export default function LegivoPanel({bill="",meeting="",version="",video="",from
     if(topic){
       const choices=form.querySelectorAll("[data-bill-choice]");
       if(choices.length===1)setBill(choices[0].dataset.billChoice);
-      else choices[0]?.focus();
+      else form.requestSubmit();
     }else if(question.trim()){
       // A keyboard search always requests the free source view.
       form.requestSubmit();
@@ -137,12 +140,21 @@ export default function LegivoPanel({bill="",meeting="",version="",video="",from
   }
   function run(event) {
     event.preventDefault();
-    if(emptySession||(topic&&task==="brief"))return;
+    if(emptySession)return;
+    if(topic && event.nativeEvent.submitter?.value!=="archive"){
+      const phrase=textPhrase(question.includes("?")?questionTerms(question):question);
+      if(!replaceAllowed())return;
+      clear();
+      setProblem(phrase?"":"Enter a short public phrase or a Georgia Code number, such as 20-2-1185.");
+      setTextSearch(phrase);
+      return;
+    }
     const allowAI=filters.scope==="official"&&event.nativeEvent.submitter?.value==="ai";
     perform("search",async()=>{
       const query=filters.query.trim();
-      const mentioned=notes?[]:billsInQuestion(question);
-      const number=notes?null:normalizeBill(filters.bill)||mentioned[0];
+      const mentioned=notes?[]:billsInQuestion(question).map(n=>billForSession(n,session));
+      const number=notes?null:billForSession(normalizeBill(filters.bill)||mentioned[0],session);
+      if(number?.endsWith("EX"))throw Error("Choose the matching special session by title first.");
       if(notes&&!filters.meeting)throw Error("Select a meeting with a transcript.");
       if(task==="brief"&&filters.scope==="official"&&!number)throw Error("Enter a bill number for your committee brief, such as HB 268.");
       if(task==="research"&&filters.version&&!number)throw Error("Enter the bill number for this version.");
@@ -214,9 +226,10 @@ export default function LegivoPanel({bill="",meeting="",version="",video="",from
   const showArchive=browse||filters.meeting||!publicOnly||(!broadcasts.isLoading&&!broadcasts.data?.length);
   const hasRecording=filters.meeting.startsWith(publicOnly?"meeting:":"capture:");
   const lookup=!!chosen&&!notes&&publicOnly;
-  const number=normalizeBill(filters.bill)||billsInQuestion(question)[0]||"";
+  const number=billForSession(normalizeBill(filters.bill)||billsInQuestion(question)[0],session)||"";
   const catalog=useBillCatalog(lookup,number||question);
   const emptySession=lookup&&session?.bill_count===0&&!catalog.isError&&!catalog.data?.length;
+  const specialOnly=lookup&&number.endsWith("EX");
   const topic=lookup&&!number&&!!question.trim();
   const resultBill=normalizeBill(record?.filters?.bill);
   const next=resultBill?new URLSearchParams({bill:resultBill,sessionId:String(selected.session_id),state:selected.state}):null;
@@ -241,12 +254,14 @@ export default function LegivoPanel({bill="",meeting="",version="",video="",from
             placeholder={notes?"Optional question about this meeting for AI":filters.bill?"Ask about "+billLabel(filters.bill)+" or leave blank":
               publicOnly?"Bill number, topic or question, e.g. "+example+" or school safety":"Search your workspace"}/>
         </label>}
-        {lookup&&!record?.text&&!busy&&<BillLookup key={question} bills={catalog} number={number} question={question} intent={task} choose={setBill} reset={()=>setBill("")}/>}
+        {lookup&&!record?.text&&!textSearch&&!busy&&<BillLookup key={question} bills={catalog} number={number} question={question} intent={task} choose={setBill} reset={()=>setBill("")}/>}
+        {topic&&textSearch&&<FullTextResults query={textSearch} choose={setBill} immediate/>}
         {options&&<div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
           <Filters filters={filters} change={change} billOnly={!!chosen}/>
           {(!chosen||!publicOnly)&&<label className="block text-xs font-medium text-slate-700">Narrow to passages about
             <input className={fieldClass} maxLength={180} value={filters.query} onChange={e=>change("query",e.target.value)} placeholder="Optional keywords"/>
           </label>}
+          {topic&&task==="research"&&<button type="submit" value="archive" className={linkClass+" mr-4"}>Search saved sources</button>}
           <button type="button" className={linkClass} onClick={clearFilters}>Clear filters</button>
         </div>}
         {(!notes||hasRecording)&&<div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-3 border-t border-slate-100 pt-3">
@@ -256,9 +271,8 @@ export default function LegivoPanel({bill="",meeting="",version="",video="",from
             {lookup&&!filters.bill&&!filters.version&&!question&&session?.bill_count>0&&<button type="button" className={linkClass}
               onClick={()=>{if(replaceAllowed()){clear();setQuestion(example);setProblem("")}}}>Try {example}</button>}
           </div>}
-          {emptySession?<Link className={linkClass} to="/Dashboard">Check for new bills</Link>:
-            topic&&task==="research"?<button type="submit" className={linkClass} value="sources">Search source text</button>:
-            topic?<span role="status" className="text-xs text-slate-600">Choose a bill to continue</span>:
+          {specialOnly?<span className="text-xs text-slate-600">Select a special session above.</span>:emptySession?<Link className={linkClass} to="/Dashboard">Check for new bills</Link>:
+            topic?<button type="submit" className={actionClass} value="text"><BookOpen size={16}/>Search bill text</button>:
             <div className="ml-auto flex flex-wrap items-center justify-end gap-3">
             <button type="submit" value="sources" disabled={lookup&&!number} className={publicOnly&&!notes?
               "inline-flex items-center gap-1.5 py-2 text-sm font-medium text-slate-600 hover:text-teal-800":actionClass}>
@@ -272,6 +286,7 @@ export default function LegivoPanel({bill="",meeting="",version="",video="",from
         </div>}
       </fieldset>
     </form>
+    {topic&&!textSearch&&!emptySession&&<p className="px-1 text-xs text-slate-600">Search sends your phrase to the Georgia General Assembly. Use public keywords only.</p>}
     {!emptySession&&!topic&&(!notes||hasRecording)&&<p className="px-1 text-xs leading-5 text-slate-600">{publicOnly?
       notes?"Get notes is free. Optional AI uses your question, profile and public excerpts. Charges may apply.":
       "Press Enter for free sources. "+(chosen?.action||"Ask Legivo")+" uses AI with your question, work profile and public excerpts. Keep private details out.":

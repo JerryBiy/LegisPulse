@@ -15,6 +15,7 @@ import { Sheet, SheetTrigger, SheetContent, SheetTitle, SheetDescription } from 
 import NotificationCenter from "@/components/notifications/NotificationCenter";
 import { ViewBoundary } from "./ViewBoundary";
 import { civicEnabled } from "./flags";
+import { legivoIntent } from "./legivoIntent";
 import { legivoContext } from "./priorities";
 import "./experience.css";
 
@@ -80,7 +81,7 @@ function Navigation({ page, user, badges }) {
           const groupCount = items?.reduce((n,[key]) => n + (badges[key] || 0),0) || 0;
           return <div key={path}>
             <div className={"lp-nav-row" + (selected ? " is-active" : "")}>
-              <Link onClick={close} to={path === "Home" ? "/" : "/" + path}
+              <Link {...(path === "Legivo" ? legivoIntent : {})} onClick={close} to={path === "Home" ? "/" : "/" + path}
                 aria-current={active === path && !(items && open) ? "page" : undefined}>
                 <Icon size={18} strokeWidth={1.75} aria-hidden="true" />
                 {title}
@@ -129,7 +130,7 @@ function Assistant({ page }) {
   const full = "/Legivo?" + new URLSearchParams({...context, state:selected.state, sessionId:String(selected.session_id)});
   return <Sheet open={open} onOpenChange={setOpen}>
     <SheetTrigger asChild>
-      <button type="button" className="lp-ask" aria-label="Ask Legivo">
+      <button {...legivoIntent} type="button" className="lp-ask" aria-label="Ask Legivo">
         <Sparkles size={16} aria-hidden="true" /><span>Ask Legivo</span>
       </button>
     </SheetTrigger>

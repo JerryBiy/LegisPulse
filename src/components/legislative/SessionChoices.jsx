@@ -28,6 +28,8 @@ export default function SessionChoices({number = "", intent = ""}) {
   const {selected, sessions} = useWorkspace();
   const {selectedSession, setSelectedSessionId} = useLegislativeSession();
   const navigate = useNavigate();
+  const specialOnly=/\dEX$/.test(number);
+  const storedNumber=specialOnly ? number.slice(0,-2) : number;
   const [lookup, setLookup] = useState("");
   useEffect(() => {
     const timer = setTimeout(() => setLookup(number), 300);
@@ -38,17 +40,17 @@ export default function SessionChoices({number = "", intent = ""}) {
     enabled: !!number && lookup === number,
     queryFn: async ({signal}) => {
       const {data,error} = await supabase.from("legislative_bill_cache")
-        .select("session_id,payload->>title").eq("state",selected.state).eq("bill_number",number)
+        .select("session_id,payload->>title").eq("state",selected.state).eq("bill_number",storedNumber)
         .limit(60).abortSignal(signal);
       if (error) throw error;
       return data;
     }, staleTime: 300000, retry: false
   });
   const results = new Map(matches.data?.map(row => [Number(row.session_id), row.title]));
-  const options = sessionOptions(sessions, selected).filter(row=>!number || results.has(Number(row.session_id))).slice(0,3);
+  const options = sessionOptions(sessions, selected).filter(row=>(!specialOnly || (row.special ?? row.is_special)) && (!number || results.has(Number(row.session_id)))).slice(0,3);
   function open(session) {
     const params = new URLSearchParams({sessionId:String(session.session_id),state:selected.state});
-    if (number) params.set("bill",number);
+    if (number) params.set("bill",storedNumber);
     if (intent) params.set("intent",intent);
     if (intent || number) navigate((intent ? "/Legivo?" : "/Dashboard?") + params);
     setSelectedSessionId(session.session_id);

@@ -99,6 +99,32 @@ function officialBill(row, match, parties) {
   };
 }
 
+// Georgia's public keyword index accepts a quoted phrase, including Code numbers.
+// An unquoted multi-word query would return matches for ANY of the words.
+export async function searchGeorgiaText(session, directory, official, phrase, page) {
+  const match = matchGeorgiaSession(session,directory);
+  if (!match && session.bill_count===0) return {unpublished:true,total:0,rows:[]};
+  requireMatch(match, "Unmapped Georgia session");
+  const size = 10;
+  const result = await official("/Legislation/Search/"+size+"/"+page,{
+    method:"POST",body:{sessionId:match.id,keywords:'"'+phrase+'"'}
+  });
+  // The official endpoint returns HTTP 204 for no matches. Errors must surface.
+  if (result===null && page===0) return {total:0,rows:[]};
+  const total = result?.resultCount;
+  requireMatch(Number.isInteger(total) && total>=0 && total<=50000 && (!page || total>page*size) &&
+    Array.isArray(result.results) && result.results.length===Math.min(size,total-page*size),
+    "Incomplete Georgia search results");
+  const seen=new Set(), parties=new Map();
+  const rows=result.results.map(row=>{
+    const {ga_legislation_id:id,bill_number:number,title}=officialBill(row,match,parties);
+    requireMatch(validNumber.test(number) && title && !seen.has(number),"Invalid Georgia match");
+    seen.add(number);
+    return {number,title,id};
+  });
+  return {total,rows,more:(page+1)*size<total};
+}
+
 // Georgia's search is zero-indexed. Use bounded concurrency, one stable result
 // count and exact page lengths. Never turn an outage into an empty publication.
 export async function officialMaster(session, match, official, commons) {

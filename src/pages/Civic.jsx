@@ -1,5 +1,5 @@
 import {useState} from 'react'
-import {useQuery} from '@tanstack/react-query'
+import {useQuery,useQueryClient} from '@tanstack/react-query'
 import {Link,useSearchParams} from 'react-router-dom'
 import {ArrowUpRight,Landmark} from 'lucide-react'
 import {supabase} from '@/lib/supabase'
@@ -7,22 +7,23 @@ import {useWorkspace} from '@/lib/WorkspaceContext'
 import {useWorkflows} from '@/lib/workflows'
 import {safeSource} from '@/lib/legivoEvidence'
 import {actionClass,fieldClass,linkClass} from '@/lib/legivo'
-import {civicRows,lenses,questionFor} from '@/lib/civic'
+import {civicRows,lenses,mergeAtlantaSnapshot,questionFor} from '@/lib/civic'
+import {pastSession,sessionCaption} from '@/components/experience/priorities'
 import saved from '@/data/atlanta.json'
 
-const kinds={all:'All records',agenda:'Agendas',ordinance:'Ordinances',budget:'Budgets',resolution:'Resolutions',notice:'Council news',directory:'Minutes'}
+const kinds={all:'All records',agenda:'Agendas',ordinance:'Ordinances',budget:'Budgets',resolution:'Resolutions',notice:'Council news',directory:'Minutes portal'}
 const card='min-w-0 rounded-xl border border-slate-200 bg-white p-5'
 function Source({url,children}){
   return safeSource(url)?<a className={linkClass} href={url} target="_blank" rel="noopener noreferrer">{children}<ArrowUpRight size={14}/></a>:null
 }
 function Evidence({row}){
   return <div className="min-w-0 space-y-1">
-    <p className="text-xs font-semibold text-slate-600">{row.ref} {row.date&&' · '+row.date}</p>
+    <p className="text-xs font-semibold text-slate-600">{row.ref} {row.date&&(row.kind==='agenda'?' · Scheduled ':' · Published ')+row.date}</p>
     <h3 className="break-words font-semibold">{row.title}</h3>
     {row.note&&<p>{row.note}</p>}
     <Source url={row.url}>{row.kind==='budget'?'Budget PDF':row.kind==='agenda'?'Meeting portal':'City source'}</Source>
     {row.url!==row.source && <span className="ml-3"><Source url={row.source}>Index</Source></span>}
-    <p className="text-xs text-slate-600">{!row.available?'Last available copy · ':''}Checked {row.checked?.slice(0,10)} · {row.checksum?.slice(0,8)}</p>
+    <p className="text-xs text-slate-600">{!row.available?'Saved copy · ':''}Source checked {row.checked?.slice(0,10)}</p>
   </div>
 }
 export default function Civic(){
@@ -36,12 +37,11 @@ export default function Civic(){
   const [item,setItem]=useState('')
   const [status,setStatus]=useState('')
   const wf=useWorkflows()
-  const {data,isError,isLoading}=useQuery({queryKey:['atlanta-public'],staleTime:900000,retry:false,queryFn:async({signal})=>{
+  const client=useQueryClient()
+  const {data,isError,isLoading,refetch}=useQuery({queryKey:['atlanta-public'],staleTime:900000,refetchInterval:900000,retry:false,queryFn:async({signal,queryKey})=>{
     const r=await fetch('/api/civic/atlanta',{signal})
     if(!r.ok)throw Error('City refresh unavailable')
-    const result=await r.json()
-    if(!result.agendas||!result.budget||!result.action)throw Error('Incomplete source list')
-    return result
+    return mergeAtlantaSnapshot(client.getQueryData(queryKey)||saved,await r.json())
   }})
   const state=useQuery({queryKey:['city-state',selected.state,selected.session_id],queryFn:async()=>{
     const {data,error}=await supabase.rpc('atlanta_state_items',{p_session:selected.session_id})
@@ -50,7 +50,9 @@ export default function Civic(){
   }})
   if(!lens||selected.state!=='GA'||(params.get('city')||'atlanta').toLowerCase()!=='atlanta')return <p className={card}>
     This pilot covers Atlanta, Georgia only. <Link className={linkClass} to="/Civic">Open Atlanta</Link></p>
-  const snapshot=data||saved
+  const snapshot=!data||isError?mergeAtlantaSnapshot(data||saved,null):data
+  const sources=Object.values(snapshot)
+  const verified=sources.filter(s=>s.available).length
   const rows=civicRows(snapshot)
   const kind=filter||lens.tab
   const visible=rows.filter(r=>(kind==='all'||r.kind===kind)&&[r.title,r.ref,r.note].join(' ').toLowerCase().includes(term.trim().toLowerCase()))
@@ -82,8 +84,20 @@ export default function Civic(){
     <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
       <section className={card}>
         <h2 className="text-lg font-semibold">City records</h2>
-        {isLoading?<p role="status">Checking the city index…</p>:isError||Object.values(snapshot).some(s=>!s.available)?
-          <p role="status" className="mt-2 text-amber-800">Some sources could not refresh. Check the dates on saved records.</p>:null}
+        <div className="mt-2 space-y-2 text-sm">
+          <p role="status" className={verified===sources.length?'text-slate-600':'text-amber-800'}>
+            {isLoading?'Checking city sources. Saved records are ready.':
+              !verified?'Showing saved records. City sources could not refresh. Check the city indexes for updates.':
+              verified<sources.length?verified+' of '+sources.length+' city sources refreshed. Other records show the last saved copy.':
+              'All '+verified+' city sources checked. See each record for its date.'}
+            {isError&&<button className="ml-2 underline" onClick={()=>refetch()}>Retry</button>}
+          </p>
+          <div className="flex flex-wrap gap-x-4 gap-y-1">
+            <Source url={saved.agendas.source}>Council agendas</Source>
+            <Source url={saved.releases.source}>Council news</Source>
+            <Source url={saved.budget.source}>City budgets</Source>
+          </div>
+        </div>
         <label className="mt-3 block">Search within this category
           <input className={fieldClass} type="search" placeholder="Title or ordinance number" value={term} onChange={e=>setTerm(e.target.value)}/></label>
         <div className="my-4 flex flex-wrap gap-2">{Object.entries(kinds).map(([k,v])=>
@@ -108,7 +122,7 @@ export default function Civic(){
       <aside className="min-w-0 space-y-5">
         <section className={card+' space-y-3'}>
           <h2 className="text-lg font-semibold">State impact review</h2>
-          <p className="text-slate-600">{current?.session_name} · Up to 60 title matches. Verify applicability and effective dates.</p>
+          <p className="text-slate-600">{pastSession(current)&&'Past session · '}{sessionCaption(current)} · Up to 60 title matches. Verify applicability and effective dates.</p>
           {state.isLoading?<p>Checking Georgia titles…</p>:state.isError?<button onClick={()=>state.refetch()}>State archive unavailable. Retry</button>:!chosen?
             <div className="space-y-3"><p>No matching archived titles in this session.</p>{option&&<button className={linkClass} onClick={()=>change({p_session:option.session_id})}>Switch to {option.session_name}</button>}</div>:
             <>
@@ -131,7 +145,7 @@ export default function Civic(){
         <section className={card+' space-y-2'}>
           <h2 className="text-lg font-semibold">Coverage</h2>
           <p>Selected ordinances and council announcements, agenda links and city budget documents. The city’s meeting portal hosts minutes. Full ordinance text, grants, regulatory feeds and verified deadline tracking are unavailable.</p>
-          <p>City sources refresh on visits, at most hourly per server. Publication and meeting dates may be older.</p>
+          <p>While this page is open, the server checks city sources hourly and retries unavailable sources every 15 minutes. A check confirms the listing only.</p>
           <Source url="https://citycouncil.atlantaga.gov/legislation">Council legislation directory</Source>
         </section>
       </aside>

@@ -194,3 +194,23 @@ test("Direct lookup uses trusted archive mapping without a full master-list down
   assert.equal(record.ga_legislation_id,70001);
   await assert.rejects(archive.find(extra,client,saved.legiscan_id,"HB1"));
 });
+
+test("Official text search quotes the phrase, honors session and checks page boundaries",async()=>{
+  const requests=[];
+  const official=async(path,options)=>{
+    if(path.startsWith("/committees/"))return directory;
+    requests.push({path,...options});
+    return {resultCount:11,results:[row(3,special)]};
+  };
+  const found=await createGeorgiaArchive({official}).search(extra,"election equipment",1);
+  assert.deepEqual(requests,[{path:"/Legislation/Search/10/1",method:"POST",
+    body:{sessionId:1034,keywords:'"election equipment"'}}]);
+  assert.deepEqual(found,{total:11,more:false,rows:[{id:70003,title:"Example 3",number:"HB3"}]});
+  const search=(result,s=session)=>createGeorgiaArchive({official:directoryOr(result)}).search(s,"panic alert",0);
+  assert.deepEqual(await search(null),{total:0,rows:[]});
+  await assert.rejects(search({resultCount:9,results:[row()]}));
+  await assert.rejects(search(list([row(),row()])));
+  await assert.rejects(search(list([row(3,special)])));
+  await assert.rejects(createGeorgiaArchive({official:denied}).search(session,"panic alert",0));
+  assert.equal((await search(null,{...session,year_start:2027,year_end:2028,bill_count:0})).unpublished,true);
+});

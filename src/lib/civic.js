@@ -12,6 +12,19 @@ export function allowedCitySource(value) {
       ['atlantacityga.iqm2.com','citycouncil.atlantaga.gov','www.atlantaga.gov'].includes(url.hostname)
   }catch{return false}
 }
+
+// Compare each index separately. A partial response or a restarted server
+// should not erase a more recent copy that is still in the query cache.
+export function mergeAtlantaSnapshot(previous, update){
+  return Object.fromEntries(Object.entries(previous).map(([key,last])=>{
+    const item=update?.[key]
+    const valid=item?.source===last.source && Date.parse(item.checked)>=Date.parse(last.checked) &&
+      Array.isArray(item.records) && item.records.length && item.records.every(r=>
+        r && allowedCitySource(r.url) && typeof r.title==='string' && typeof r.ref==='string' &&
+        (!r.note||typeof r.note==='string') && (!r.date||typeof r.date==='string'))
+    return [key,valid?item:{...last,available:false}]
+  }))
+}
 export function civicRows(snapshot){
   return Object.entries(snapshot).flatMap(([key,source])=>
     source.records.filter(r=>allowedCitySource(r.url)&&allowedCitySource(source.source))

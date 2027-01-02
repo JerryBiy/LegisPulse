@@ -13,6 +13,19 @@ export function sessionCaption(session) {
     .replace(/ (Regular|Special) Session$/i, " $1");
 }
 
+const gaYear = new Intl.DateTimeFormat("en-US", { timeZone:"America/New_York", year:"numeric" });
+export function pastSession(session, now = new Date()) {
+  const end = Number(session?.year_end || (session?.special && session.year_start));
+  return Boolean(session?.prior || session?.is_prior || end > 0 && end < Number(gaYear.format(now)));
+}
+
+export function xAvailability(sync, now = Date.now()) {
+  const updated = Date.parse(sync?.last_success_at || "");
+  const stale = Number.isFinite(updated) && now - updated > 3600000;
+  const credits = /credit|quota|payment|402|insufficient|balance/i.test(sync?.last_error || "");
+  return {updated,stale,credits,unavailable:!Number.isFinite(updated) || stale || Boolean(sync?.last_error)};
+}
+
 export function sessionOptions(sessions, selected) {
   const rows = sessions.filter(s => s.state === selected.state && s.session_id !== selected.session_id && s.bill_count > 0)
     .sort((a,b) => Number(b.year_start) - Number(a.year_start) || Number(b.session_id) - Number(a.session_id));
@@ -26,7 +39,10 @@ export function differentLC(row) {
   return !!(row?.previous_lc && row.current_lc && row.current_lc !== row.previous_lc);
 }
 
-export function priorityBills({ profile, sessionId, state, bills, tracked, office, versions, preferences = [] }) {
+const week = 7 * 86400000;
+const compareNumbers = new Intl.Collator("en", {numeric:true});
+export function priorityBills({ profile, sessionId, state, bills, tracked, office, versions,
+  preferences = [], archived = false, activity = false, now = Date.now() }) {
   const personal = new Set(tracked);
   const shared = new Set(office);
   const terms = preferences.filter(pref => pref.kind === "priority" && typeof pref.value === "string")
@@ -34,13 +50,22 @@ export function priorityBills({ profile, sessionId, state, bills, tracked, offic
   const chamber = profile === "senator" ? "senate" : profile === "representative" ? "house" : "";
   const pattern = chamber === "senate" ? /\b(senate|s)\b/i : /\b(house|h)\b/i;
   const rows = [];
-  const compareNumbers = new Intl.Collator("en", {numeric:true});
+  let latest = 0;
   for (const bill of bills) {
     if (Number(bill.session_id) !== sessionId || bill.state !== state || !bill.bill_number) continue;
     const number = bill.bill_number;
     const follows = personal.has(number);
     const team = shared.has(number);
-    const changed = differentLC(versions[number]);
+    const version = versions[number];
+    const changed = differentLC(version) && !version.change_seen;
+    const action = Date.parse(bill.last_action_date || "");
+    // LC timestamps record detection, not the date of an official action.
+    const detected = changed && !archived && !activity ? Date.parse(version.lc_changed_at) : 0;
+    const date = Math.max(action <= now ? action : 0, detected <= now ? detected : 0);
+    const ceremonial = /^[HS]R/i.test(number) && (bill.status === "adopted" ||
+      /\b(?:read and adopted|passed\/adopted|(?:house|senate) adopted)\b/i.test(bill.last_action)) &&
+      /\b(?:commend(?:ing)?|recogniz(?:e|ing)|honor(?:ing)?|congratulat(?:e|ing)|memorializ(?:e|ing)|condolences)\b/i.test(bill.title);
+    if (!ceremonial) latest = Math.max(latest, date);
     const chamberVote = chamber && pattern.test(bill.last_action) && /\b(passed|failed|vote[ds]?|agreed|adopted|defeated)\b/i.test(bill.last_action);
     const inChamber = chamber && (pattern.test(bill.last_action) || String(bill.chamber).toLowerCase() === chamber);
     const sourceGap = !bill.url && !bill.last_action;
@@ -52,14 +77,19 @@ export function priorityBills({ profile, sessionId, state, bills, tracked, offic
     else if (inChamber) { rank += 2; if (!team && !follows && !changed) reason = "Chamber"; }
     if (profile === "analyst" && changed) { rank += 8; reason = "Check versions"; }
     if (profile === "analyst" && sourceGap && (follows || team)) { rank += 4; reason = "Evidence gap"; }
-    if (terms.some(term => [bill.title, bill.current_committee, number].join(" ").toLowerCase().includes(term))) {
+    const subject = terms.length ? [bill.title, bill.current_committee, number].join(" ").toLowerCase() : "";
+    if (terms.some(term => subject.includes(term))) {
       rank += 3;
       if (!team && !follows && !changed && !chamberVote) reason = "Topic match";
     }
-    rows.push({bill, rank, reason, changed, follows, team});
+    if (ceremonial) reason = "Adopted resolution";
+    rows.push({bill, rank, reason, changed, follows, team, date, ceremonial});
   }
-  return rows.sort((a,b) => b.rank - a.rank ||
-    String(b.bill.last_action_date || "").localeCompare(String(a.bill.last_action_date || "")) ||
+  // Personalize within a week of comparable activity. A longstanding watch
+  // cannot outrank a new action by months. The activity feed is chronological.
+  const group = row => activity ? 0 : Math.floor((latest - row.date) / week);
+  return rows.sort((a,b) => Number(a.ceremonial)-Number(b.ceremonial) ||
+    group(a) - group(b) || (!activity && b.rank - a.rank) || b.date - a.date ||
     compareNumbers.compare(a.bill.bill_number,b.bill.bill_number));
 }
 

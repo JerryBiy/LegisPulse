@@ -25,6 +25,8 @@ import {
 } from "lucide-react";
 import { api } from "@/api/apiClient";
 import { useLegislativeSession } from "@/lib/LegislativeSessionContext";
+import { billForSession } from "@/lib/legivoEvidence";
+import { AutomaticNotesLink } from "@/components/legivo/AutomaticNotes";
 import { parseAgendaBills, prettyBill } from "@/services/meetingIntel";
 import {
   meetingAgenda,
@@ -256,6 +258,7 @@ export default function MeetingWorkspace() {
     setSelectedSessionId,
   } = useLegislativeSession();
   const sessionId = Number(searchParams.get("sessionId"));
+  const session = sessions.find((item) => Number(item.session_id) === sessionId);
   const state = searchParams.get("state") || selectedState;
   const meetingId = searchParams.get("meetingId") || "";
   const routedMeeting = location.state?.meeting;
@@ -301,7 +304,7 @@ export default function MeetingWorkspace() {
   const officialBills = useMemo(
     () =>
       officialNumbers.map((number) => {
-        const match = billsByNumber.get(normalizeMeetingBillNumber(number));
+        const match = billsByNumber.get(billForSession(normalizeMeetingBillNumber(number),session));
         return (
           match ?? {
             bill_number: normalizeMeetingBillNumber(number),
@@ -309,7 +312,7 @@ export default function MeetingWorkspace() {
           }
         );
       }),
-    [billsByNumber, officialNumbers],
+    [billsByNumber, officialNumbers, session],
   );
 
   const workspaceMeeting = useMemo(() => {
@@ -402,7 +405,6 @@ export default function MeetingWorkspace() {
       );
     })
     .slice(0, 30);
-  const session = sessions.find((item) => Number(item.session_id) === sessionId);
   const loading = meetingLoading || workspaceLoading || itemsLoading;
 
   if (!meetingId || !Number.isSafeInteger(sessionId) || sessionId <= 0) {
@@ -457,11 +459,14 @@ export default function MeetingWorkspace() {
               {meeting?.location && <span className="flex items-center gap-1.5"><MapPin className="h-4 w-4" />{meeting.location}</span>}
             </div>
           </div>
-          {meeting?.agendaUrl && (
-            <Button variant="secondary" asChild>
-              <a href={meeting.agendaUrl} target="_blank" rel="noreferrer">Official Agenda <ExternalLink className="ml-2 h-4 w-4" /></a>
-            </Button>
-          )}
+          <div className="flex flex-wrap gap-2">
+            {meeting?.agendaUrl && (
+              <Button variant="secondary" asChild>
+                <a href={meeting.agendaUrl} target="_blank" rel="noreferrer">Official Agenda <ExternalLink className="ml-2 h-4 w-4" /></a>
+              </Button>
+            )}
+            {state==="GA"&&sessionId===selectedSessionId&&<AutomaticNotesLink meeting={meeting} sessionId={sessionId}/>}
+          </div>
         </div>
       </div>
 
@@ -501,7 +506,7 @@ export default function MeetingWorkspace() {
           ) : (
             <div className="space-y-3">
               {agendaItems.map((item, index) => {
-                const fullBill = billsByNumber.get(item.bill_number);
+                const fullBill = billsByNumber.get(billForSession(item.bill_number,session));
                 const displayBill = {
                   ...item,
                   ...(fullBill || {}),

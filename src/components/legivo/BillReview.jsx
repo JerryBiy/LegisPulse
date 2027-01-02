@@ -1,7 +1,10 @@
 import { useState } from "react";
-import { ChevronDown, ExternalLink, FileText, Minus, Plus } from "lucide-react";
+import { Link } from "react-router-dom";
+import { ChevronDown, ExternalLink, FileText, ListPlus, Minus, Plus } from "lucide-react";
 import { tasks, noFinding } from "@/lib/legivoTasks";
 import { billLabel, safeSource } from "@/lib/legivoEvidence";
+import { followUp } from "@/lib/legivoFollowup";
+import { currentScope } from "@/lib/supabase";
 
 const pageHref=(source,page)=>{
   const url=safeSource(source.url);
@@ -14,6 +17,17 @@ function Citation({source,page}){
     className="ml-1 inline-block whitespace-nowrap text-xs font-medium text-teal-700 hover:underline">
     {page?"p. "+page:"Source"}<ExternalLink size={11} className="ml-0.5 inline align-baseline"/>
   </a>:null;
+}
+
+function TaskLink({source,entry}){
+  const task=followUp(source,entry);
+  if(!task)return null;
+  const query=new URLSearchParams({bill:task.bill,sessionId:String(source.session),state:source.state});
+  const label=entry.label==="Question"?"Create task from this question":"Create task from this highlight";
+  return <Link to={"/Workspace?"+query} state={{legivoTask:task,scope:currentScope()}}
+    title={label} aria-label={label} className="ml-2 inline-flex items-center gap-1 align-middle text-xs font-medium text-teal-700 hover:underline">
+    <ListPlus size={15} aria-hidden/>Task
+  </Link>;
 }
 
 function CodeSections({codes,source}){
@@ -48,6 +62,7 @@ export default function BillReview({record,full}){
     {rows.map((e,i)=><li key={i}>
       {e.analysis} <Citation source={source} page={e.page}/>
       {mixed&&e.extract&&<span className="ml-1 text-xs text-slate-500">Rule-based</span>}
+      <TaskLink source={source} entry={e}/>
     </li>)}
   </ul>:<p className="text-sm leading-6 text-slate-600">No supported argument found in this text.</p>;
   return <div className="space-y-5 [overflow-wrap:anywhere]">

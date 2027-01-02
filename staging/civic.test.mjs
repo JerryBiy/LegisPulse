@@ -1,8 +1,8 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
-import {adaptAtlanta,refreshAtlanta} from '../server/atlanta.js'
-import {civicRows,allowedCitySource,questionFor,lenses} from '../src/lib/civic.js'
+import {adaptAtlanta,refreshAtlanta,serveAtlanta} from '../server/atlanta.js'
+import {civicRows,allowedCitySource,mergeAtlantaSnapshot,questionFor,lenses} from '../src/lib/civic.js'
 import {baseline,seed,migrate,request} from './database.mjs'
 
 const snapshot=JSON.parse(await readFile(new URL('../src/data/atlanta.json',import.meta.url),'utf8'))
@@ -25,6 +25,44 @@ test('Committee meetings stay separate even on the same day',()=>{
   const rows=adaptAtlanta('agendas',html)
   assert.deepEqual(rows.map(r=>r.date),['2026-12-12','2026-12-12'])
   assert.notEqual(rows[0].ref,rows[1].ref)
+})
+test('Atlanta keeps newer records through host outages, invalid indexes and rolled-back snapshots',()=>{
+  const checked=new Date(Date.parse(snapshot.agendas.checked)+3600000).toISOString()
+  const update={agendas:{...snapshot.agendas,checked},budget:{...snapshot.budget,records:[]},
+    minutes:{...snapshot.minutes,records:[{title:'Link',ref:'Meeting',url:'https://example.org/'}]}}
+  const next=mergeAtlantaSnapshot(snapshot,update)
+  assert.equal(next.agendas.checked,checked)
+  assert.equal(next.agendas.available,true)
+  assert.equal(next.budget.available,false)
+  assert.equal(next.minutes.available,false)
+  assert.equal(civicRows(next).length,civicRows(snapshot).length)
+  const restarted=mergeAtlantaSnapshot(next,snapshot)
+  assert.equal(restarted.agendas.checked,checked)
+  assert.equal(restarted.agendas.available,false)
+  const offline=mergeAtlantaSnapshot(next,null)
+  assert.equal(civicRows(offline).every(r=>!r.available),true)
+  assert.equal(offline.agendas.checked,checked)
+})
+test('Only unavailable city indexes retry between hourly checks',async()=>{
+  const fresh=structuredClone(snapshot)
+  for(const row of Object.values(fresh))row.checked=new Date().toISOString()
+  fresh.agendas.available=false
+  const calls=[]
+  const result=await refreshAtlanta(fresh,async(url)=>{
+    calls.push(url)
+    return '<a href="https://atlantacityga.iqm2.com/Citizens/Detail_Meeting.aspx?ID=123">Finance - Oct 2, 2026</a>'
+  },true)
+  assert.deepEqual(calls,[fresh.agendas.source])
+  assert.equal(result.agendas.available,true)
+  assert.equal(result.agendas.records[0].title,'Finance')
+  assert.equal(result.budget.checked,fresh.budget.checked)
+})
+test('Offline city endpoint labels bundled records as saved',async()=>{
+  let status,data
+  await serveAtlanta({method:'GET'},{writeHead:s=>{status=s},end:text=>{data=JSON.parse(text)}},{PULSE_OFFLINE:'true'})
+  assert.equal(status,200)
+  assert.equal(civicRows(data).length,civicRows(snapshot).length)
+  assert.equal(civicRows(data).every(r=>!r.available),true)
 })
 test('Atlanta state impact results follow the selected Georgia session and profile-independent permissions',async t=>{
  const db=await baseline()

@@ -28,7 +28,7 @@ export default function BillLookup({bills, number, question, intent, choose, res
   if (bills.data && ((!bills.data.length && !number) || (number && !rows.length)))
     return <SessionChoices number={number} intent={intent}/>;
   if (query.length < 2) return null;
-  if (!rows.length) return <p role="status" className="text-sm text-slate-600">No matching titles here. Try fewer words, a bill number or another Georgia session.</p>;
+  if (!rows.length) return <p role="status" className="text-sm text-slate-600">No matching titles. Search inside the bills for this phrase.</p>;
   if (number) return <div className="flex items-start gap-3 rounded-lg bg-teal-50 p-3 text-sm text-teal-950">
     <div className="min-w-0 flex-1"><strong>{billLabel(number)}</strong>
       <span className="mt-1 line-clamp-2">{rows[0].title}</span></div>

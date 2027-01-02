@@ -103,9 +103,13 @@ async function getHtml(source){
   }
   return Buffer.concat(chunks).toString('utf8')
 }
-export async function refreshAtlanta(previous={},load=getHtml){
+const hour=3600000
+const retryAfter=15*60000
+export async function refreshAtlanta(previous={},load=getHtml,reuseFresh=false){
   return Object.fromEntries(await Promise.all(Object.entries(sources).map(async([key,source])=>{
     const last=previous[key]
+    // A failed source can retry without rechecking the successful ones.
+    if(reuseFresh&&last?.available&&Date.now()-Date.parse(last.checked)<hour)return [key,last]
     try{
       const records=adaptAtlanta(key,await load(source))
       const checksum=digest(records)
@@ -125,8 +129,10 @@ export async function serveAtlanta(req,res,env=process.env){
     if(!pending&&Date.now()>=next){
       pending=(async()=>{
         const last=cache||JSON.parse(await readFile(artifact,'utf8'))
-        cache=env.PULSE_OFFLINE==='true'?last:await refreshAtlanta(last)
-        next=Date.now()+3600000
+        cache=env.PULSE_OFFLINE==='true'
+          ?Object.fromEntries(Object.entries(last).map(([k,item])=>[k,{...item,available:false}]))
+          :await refreshAtlanta(last,getHtml,Boolean(cache))
+        next=Date.now()+(Object.values(cache).every(item=>item.available)?hour:retryAfter)
       })().finally(()=>{pending=null})
     }
     if(pending)await pending

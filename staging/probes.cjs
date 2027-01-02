@@ -29,7 +29,8 @@ const g=pick('src/services/legisGa.js','VERSION_LC_REGEX extractVersionLc versio
 const l=pick('src/services/legiscanMapping.js','extractLCNumber')
 const s=pick('server/lcRecheck.js','LC_REGEX extractLcFromName')
 const c=pick('src/pages/Comparison.jsx','mergeGaLcIntoVersions')
-const m=pick('src/services/meetingIntel.js','BILL_RE billKey extractBillNumbers matchTrackedBills parseAgendaBills',{extractTextFromPdfUrl:async()=>{throw Error('synthetic offline failure')},console:{warn(){}}})
+const {transcriptBills}=pick('supabase/functions/meeting-sweep/notes.js','transcriptBills')
+const m=pick('src/services/meetingIntel.js','BILL_RE billKey prettyBill extractBillNumbers matchTrackedBills parseAgendaBills',{transcriptBills,extractTextFromPdfUrl:async()=>{throw Error('synthetic offline failure')},console:{warn(){}}})
 const n=pick('src/services/meetingWorkflow.js','normalizeMeetingBillNumber validSessionId meetingWorkspaceUrl',{URLSearchParams})
 await check('I1 legacy references without upstream IDs remain distinct',6,()=>new Set(f.items.map(([state,sessionId,billNumber])=>a.makeBillRef({state,sessionId,billNumber}))).size)
 await check('I2 invalid session rejected',true,()=>{try{a.requireSessionId(0);return false}catch{return true}})
@@ -61,13 +62,15 @@ await check('V8 duplicate LC does not infer chamber',null,()=>c.mergeGaLcIntoVer
 await check('V9 slash suffix survives', 'LC 82 1010S/HS',()=>l.extractLCNumber('LC 82 1010S / HS'))
 await check('V10 substitute marker without a chamber stays unknown',null,()=>g.versionChamber('LC 82 1010S'))
 await check('A5 valid agenda with no bills',[],async()=>{
- const parser=pick('src/services/meetingIntel.js','BILL_RE billKey extractBillNumbers parseAgendaBills',{extractTextFromPdfUrl:async()=>'Committee announcements'})
+ const parser=pick('src/services/meetingIntel.js','BILL_RE billKey prettyBill extractBillNumbers parseAgendaBills',{transcriptBills,extractTextFromPdfUrl:async()=>'Committee announcements'})
  return parser.parseAgendaBills(f.meetings[0].agendaUri)
 })
 await check('A6 unreadable agenda with no text reports failure',true,async()=>{
- const parser=pick('src/services/meetingIntel.js','BILL_RE billKey extractBillNumbers parseAgendaBills',{extractTextFromPdfUrl:async()=>''})
+ const parser=pick('src/services/meetingIntel.js','BILL_RE billKey prettyBill extractBillNumbers parseAgendaBills',{transcriptBills,extractTextFromPdfUrl:async()=>''})
  try {await parser.parseAgendaBills(f.meetings[0].agendaUri);return false}catch{return true}
 })
+await check('A7 spoken and printed special-session bills retain EX',["SB 3EX","HB 89EX"],
+ ()=>m.extractBillNumbers("SB 3 EX, Senate Bill number 3 EX and House Bill 89 EX."))
 for(const r of out)console.log(r.result,r.label,r.result==='PASS'?'':JSON.stringify(r))
 console.log(out.length,'checks,',out.filter(x=>x.result==='PASS').length,'passed,',out.filter(x=>x.result==='FAIL').length,'failed,',out.filter(x=>x.result==='ERROR').length,'errors. Database checks run separately.')
 if(out.some(x=>x.result!=='PASS'))process.exitCode=1

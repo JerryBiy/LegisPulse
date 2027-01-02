@@ -1,4 +1,6 @@
-import { normalizeBill } from "@/lib/legivoEvidence";
+import { billForSession, normalizeBill } from "@/lib/legivoEvidence";
+import { textPhrase } from "@/lib/billSearch";
+import FullTextResults from "@/components/legivo/FullTextResults";
 import SessionChoices from "@/components/legislative/SessionChoices";
 import { sessionOptions } from "@/components/experience/priorities";
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
@@ -324,7 +326,8 @@ export default function Dashboard() {
     return correctedBills;
   }, [rawBills]);
 
-  const requestedBill = normalizeBill(filters.search);
+  const requestedBill = billForSession(normalizeBill(filters.search),selectedSession);
+  const fullText = !requestedBill && textPhrase(filters.search);
   const filteredBills = useMemo(() => {
     let filtered = bills;
 
@@ -381,7 +384,7 @@ export default function Dashboard() {
         }
       } else {
         filtered = filtered.filter((bill) => {
-          // Otherwise, do full-text search
+          // Search local metadata separately from the publisher’s text index.
           const searchable = normalize(
             [
               bill.bill_number,
@@ -423,7 +426,7 @@ export default function Dashboard() {
     }
 
     return filtered;
-  }, [bills, filters]);
+  }, [bills, filters, requestedBill]);
 
   const displayedBills = useMemo(
     () => filteredBills.slice(0, displayCount),
@@ -573,6 +576,7 @@ export default function Dashboard() {
           billCounts={getBillCounts()}
         />
 
+        {isReady&&fullText&&<FullTextResults query={fullText}/>}
         {/* Bills Grid */}
         <div className="space-y-4">
           {isLoading ? (
@@ -617,11 +621,11 @@ export default function Dashboard() {
                 </div>
               )}
             </>
-          ) : (
+          ) : fullText && bills.length>0 ? null : (
             <div className="text-center py-12">
               <FileText className="w-12 h-12 text-slate-400 mx-auto mb-4" />
               <h3 className="text-xl font-semibold text-slate-900 mb-2">
-                No bills found
+                {filters.search&&!requestedBill?"No matching bill listings":"No bills found"}
               </h3>
               <p className="text-slate-600">
                 {bills.length === 0

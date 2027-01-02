@@ -4,6 +4,7 @@ import {Readable} from "node:stream";
 import {Buffer} from "node:buffer";
 import {buildLegivoHandler} from "./legivo.js";
 import {createBillReader,extractReview,purposeEntries} from "./legivoBill.js";
+import {relatedDates,supportsBillFinding} from "./legivoDates.js";
 import {contentDigest} from "./legivoIngest.js";
 import {createGeorgiaDetails} from "./georgiaDetail.js";
 import {billsInQuestion,reviewDraft} from "../src/lib/legivoEvidence.js";
@@ -114,7 +115,7 @@ test("briefs stay distinct when AI is off and do not pretend to answer unsupport
   const {result}=await run({...body,intent:"brief",question:"What is the cost of HB 268?"});
   assert.equal(result.review.kind,"brief");
   const text=reviewDraft(result).text;
-  assert.match(text,/don’t establish an answer/);
+  assert.match(text,/couldn’t confirm an answer/);
   assert.match(text,/How will schools test alerts/);
   assert.doesNotMatch(text,/Case against|Case for/);
   assert.deepEqual(calls,[238529]);
@@ -193,6 +194,122 @@ test("references span the full text and only include first page links, including
   assert.deepEqual(codes,[{code:"20-2-591",page:1},{code:"49-4A-8",page:3},{code:"20-2-2084.1",page:3}]);
   assert.ok(passages.length<=32&&passages.every(p=>p.text.length<=420));
   assert.deepEqual(billsInQuestion("What would House Bill 268 do? hb-268 and SB 1."),["HB268","HB268","SB1"]);
+});
+
+function pdfPages(texts){
+  let content="";
+  const anchors=texts.map(t=>{
+    const offset=content.length;
+    content+=t+"\n";
+    return {offset};
+  });
+  return {anchors,content,extraction:"pdf",checked:true};
+}
+
+test("a question with two deadlines reaches both operative provisions across a long document",()=>{
+  const texts=Array.from({length:57},()=>
+    "Public schools shall maintain a school safety plan for each public school. ".repeat(13));
+  texts[0]="AN ACT To require mobile panic alerts and school safety plans; to add behavioral health provisions. BE IT ENACTED.";
+  texts[3]="Not later than July 1, 2026, each public school shall implement a mobile panic alert system.";
+  texts[4]="Not later than July 1, 2026, each public school shall procure school mapping data.";
+  texts[46]="No later than January 1, 2027, each public school safety plan shall include provisions to address behavioral health needs.";
+  texts[56]="Unrelated Code Section 40-1-2 applies to traffic reports.";
+  const question="HB 268: By what dates must public schools implement mobile panic alerts and include behavioral health provisions in school safety plans?";
+  const {passages,codes,pageCount}=extractReview(pdfPages(texts),question);
+  assert.equal(pageCount,57);
+  assert.ok(passages.length<=32);
+  assert.ok(passages.every(p=>p.text.length<=420&&texts[p.page-1].includes(p.text)));
+  assert.deepEqual(codes,[{code:"40-1-2",page:57}]);
+  const both=relatedDates(passages,question,[]);
+  assert.deepEqual(both.map(p=>p.page).sort((a,b)=>a-b),[4,47]);
+  assert.ok(both.every(p=>p.extract&&texts[p.page-1].includes(p.quote)));
+  assert.deepEqual(relatedDates(passages,question,[{analysis:"The plan is due January 1, 2027."}]).map(p=>p.page),[4]);
+  assert.deepEqual(relatedDates(passages,"When are the harbor permits due?",[]),[]);
+  const alert="Public schools must implement mobile panic alerts by July 1, 2026.";
+  assert.equal(supportsBillFinding(alert,texts[3],question,passages),true);
+  assert.equal(supportsBillFinding(alert,texts[4],question,passages),false);
+});
+
+test("short bills retain expiry clauses without a legislative verb and separate approval conditions",()=>{
+  const texts=[
+    "AN ACT To provide an exemption for eligible persons; to provide for a referendum. BE IT ENACTED.",
+    "A taxpayer shall complete the official form for the previous tax year. ".repeat(14),
+    "The exemption covers the years following approval and ending on December 31, 2039.",
+    "If more than half the votes are for approval, Section 1 shall become effective on January 1, 2027.",
+    "All laws and parts of laws in conflict with this Act are repealed."
+  ];
+  const question="What must happen before the exemption applies, and when does it end?";
+  const {passages}=extractReview(pdfPages(texts),question);
+  assert.deepEqual(relatedDates(passages,question,[]).map(p=>p.page).sort(),[3,4]);
+  const missing=relatedDates(passages,question,[{analysis:"Voter approval would make it effective on January 1, 2027."}]);
+  assert.equal(missing.length,1);
+  assert.equal(missing[0].page,3);
+  assert.match(missing[0].analysis,/December 31, 2039/);
+});
+
+test("commencement and delayed sections are distinct from incidental appeal periods",()=>{
+  const question="When does the bill take effect, and do any sections have a different effective date?";
+  const texts=[
+    "AN ACT To provide for permits. BE IT ENACTED.",
+    "A permit holder may appeal within 30 days of the effective date of the decision.",
+    "Except as provided below, this Act shall become effective on September 28, 2031. Sections 4 and 7 take effect on May 11, 2032."
+  ];
+  const {passages}=extractReview(pdfPages(texts),question);
+  assert.equal(passages.filter(p=>p.page===3).length,2);
+  assert.ok(!passages.some(p=>p.text.includes("2031")&&p.text.includes("2032")));
+  const missing=relatedDates(passages,question,[{analysis:"The general date is September 28, 2031."}]);
+  assert.equal(missing.length,1);
+  assert.equal(missing[0].page,3);
+  assert.match(missing[0].analysis,/Sections 4 and 7 take effect on May 11, 2032/);
+  assert.deepEqual(relatedDates(passages,question,[{analysis:texts[2]}]),[]);
+});
+
+test("dates are checked as units and an excerpt cannot establish an omission",()=>{
+  const quote="The report is due no later than April 17, 2034 and the fee expires November 5, 2035.";
+  for(const analysis of [
+    "The fee expires April 5, 2035.","A report is due November 17, 2034.","The fee expires in 2025.",
+    "The bill does not state an end date.","An effective date isn't specified.","No separate deadline appears here.",
+    "The act is silent on expiration.","There is no date for the second requirement."
+  ])assert.equal(supportsBillFinding(analysis,quote),false,analysis);
+  assert.equal(supportsBillFinding("The report is due no later than April 17, 2034.",quote),true);
+  assert.equal(supportsBillFinding("The fee does not apply to residents.","This fee shall not apply to residents."),true);
+});
+
+test("the prompt accepts separately cited answers, removes an unsupported denial and supplies the missing date as bill text",async()=>{
+  const question="HB 268: When are the permit applications due and when does the registration fee expire?";
+  const content=contents+" Permit applications are due by May 3, 2031. "+
+    "A separate general rule applies to lawfully submitted forms. ".repeat(16)+
+    "The registration fee expires on August 26, 2034.";
+  for(const omit of [false,true]){
+    const {run,calls}=setup({content,send:async(_,input)=>{
+      assert.match(input.messages[0].content,/separate Answer entry/);
+      const passages=JSON.parse(input.messages[1].content).sources[0].passages;
+      const application=passages.find(p=>p.text.includes("May 3")).id;
+      const fee=passages.find(p=>p.text.includes("August 26")).id;
+      const entries=[
+        {passage:application,label:"Answer",analysis:"Permit applications are due by May 3, 2031."},
+        {passage:omit?application:fee,label:"Answer",analysis:omit?"The bill does not specify an end date.":"The registration fee expires on August 26, 2034."},
+        {passage:application,label:"Proposal",analysis:"The text sets a permit application deadline."},
+        {passage:application,label:"For",analysis:"A deadline might help agencies plan."},
+        {passage:application,label:"Against",analysis:"A deadline could burden late applicants."}
+      ];
+      return json({choices:[{message:{content:JSON.stringify({entries})}}]});
+    }});
+    const {status,result}=await run({...body,question});
+    assert.equal(status,200);
+    assert.deepEqual(calls,[238529,"completion"]);
+    const answers=result.entries.filter(e=>e.label==="Answer");
+    assert.equal(answers.length,2);
+    assert.match(answers[0].quote,/May 3, 2031/);
+    assert.match(answers[1].quote,/August 26, 2034/);
+    assert.equal(!!answers[1].extract,omit);
+    assert.equal(result.review.partialAnswer,omit);
+    assert.equal(result.review.issue,omit?"partial":null);
+    const draft=reviewDraft({...result,review:{...result.review,excerptPages:18,pageCount:57}});
+    assert.match(draft.note,/excerpts from 18 of 57 pages/);
+    assert.equal(draft.note.includes("Some parts need checking"),omit);
+    assert.doesNotMatch(draft.text,/does not specify/);
+  }
 });
 
 test("passed Georgia text is kept without Commons and unrelated AP labels and floor amendments stay excluded",async()=>{

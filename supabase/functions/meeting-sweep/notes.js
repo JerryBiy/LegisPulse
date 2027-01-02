@@ -84,19 +84,26 @@ export function transcriptExtracts(passages){
 export const noFinding=label=>({
   Decision:"No decision could be confirmed in the excerpts.",
   "Follow-up":"No follow-up could be confirmed in the excerpts.",
-  Answer:"The selected passages don’t establish an answer to this question."
+  Answer:"I couldn’t confirm an answer from the selected passages."
 })[label]||"No supporting passage found.";
 
-export function buildNotes(turns){
-  const entries=transcriptExtracts(meetingPassages(turns));
+export function transcriptBills(turns){
   const bills=new Map();
-  for(const {text,seconds} of turns){
-    const names=/\b(HB|SB|HR|SR|(?:House|Senate)\s+(?:Bill|Resolution))\s*(?:no\.?|number|#)?\s*([1-9][0-9]{0,4})(EX)?\b/gi;
+  for(const [i,{text,seconds}] of turns.entries()){
+    const names=/\b(HB|SB|HR|SR|(?:House|Senate)\s+(?:Bill|Resolution))\s*(?:no\.?|number|#|-)?\s*([1-9][0-9]{0,4})(?:[\s-]*(EX\d*))?\b/gi;
     for(const m of text.matchAll(names)){
       const id=m[1].toUpperCase().split(/\s+/);
-      const bill=(id.length===1?id[0]:id[0][0]+id[1][0])+m[2]+(m[3]?"EX":"");
+      // A caption boundary can separate the special-session suffix from its number.
+      const next=!text.slice(m.index+m[0].length).trim()&&turns[i+1]?.text.match(/^\s*(EX\d*)\b/i);
+      const suffix=m[3]||next?.[1]||"";
+      const bill=(id.length===1?id[0]:id[0][0]+id[1][0])+m[2]+suffix.toUpperCase();
       if(!bills.has(bill)&&bills.size<80)bills.set(bill,{bill,seconds});
     }
   }
-  return {entries,bills:[...bills.values()]};
+  return [...bills.values()];
+}
+
+export function buildNotes(turns){
+  const entries=transcriptExtracts(meetingPassages(turns));
+  return {entries,bills:transcriptBills(turns)};
 }

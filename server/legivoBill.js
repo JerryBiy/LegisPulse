@@ -4,6 +4,7 @@ import {georgiaArchive,commons} from "./archive.js";
 import {createGeorgiaDetails} from "./georgiaDetail.js";
 import {legisGaFetch} from "./lcRecheck.js";
 import {contentDigest,snapshot} from "./legivoIngest.js";
+import {rankBillPassages,separateDates} from "./legivoDates.js";
 import {normalizeBill,normalizeEvidence,queryArgs,scopeMatches,safeSource} from "../src/lib/legivoEvidence.js";
 
 const check=ok=>{if(!ok)throw Error("Unverified Georgia bill text")};
@@ -28,7 +29,7 @@ function archivedLines(text){
   return lines.join("\n");
 }
 
-function pages(row){
+export function pages(row){
   if(row.extraction!=="pdf")return [{page:null,text:squash(row.content)}];
   const chars=Array.from(row.content);
   return row.anchors.map(({offset},i)=>{
@@ -63,9 +64,12 @@ function splitPassages(text){
   while(text.length>420){
     const head=text.slice(0,419);
     const stop=Math.max(head.lastIndexOf("; "),head.lastIndexOf(". "));
-    const end=stop>185?stop+1:head.lastIndexOf(" ")>180?head.lastIndexOf(" "):419;
+    const end=stop>=80?stop+1:head.lastIndexOf(" ")>180?head.lastIndexOf(" "):419;
     blocks.push(text.slice(0,end));
-    text=text.slice(end).trimStart();
+    // A long clause can put the date on one side of a cut and the duty
+    // on the other. Overlap only hard cuts, never join different pages.
+    const overlap=stop>=80?-1:head.indexOf(" ",end-148);
+    text=text.slice(overlap<0?end:overlap+1).trimStart();
   }
   if(text.length>=12)blocks.push(text);
   return blocks;
@@ -79,8 +83,6 @@ function sample(rows,n){
 export function extractReview(row,question=""){
   const parts=pages(row);
   const codes=references(parts);
-  const terms=[...new Set((question.toLowerCase().match(/[a-z0-9-]{4,}/g)||[])
-    .filter(word=>!["this","what","bill","would","does","about","summarize","proposal","case","against","code","sections","arguments","facts"].includes(word)))].slice(0,16);
   const purpose=[],operative=[];
   let intro=true;
   for(const {page,text} of parts){
@@ -90,18 +92,23 @@ export function extractReview(row,question=""){
     if(intro && (start>=0||page>=4||page===null))intro=false;
     const provisions=start>=0?text.slice(start):lead?"":text;
     for(const [section,bin] of [[description,purpose],[provisions,operative]]){
-      for(const phrase of splitPassages(section)){
-        const lower=phrase.toLowerCase();
-        bin.push({text:phrase,page,score:terms.filter(term=>lower.includes(term)).length});
-      }
+      for(const phrase of splitPassages(section).flatMap(separateDates))bin.push({text:phrase,page});
     }
   }
   const all=[...purpose,...operative];
   check(all.length);
-  const relevant=all.filter(b=>b.score).sort((a,b)=>b.score-a.score).slice(0,6);
-  const duties=operative.filter(b=>legislativeVerb.test(b.text));
-  const chosen=new Set([...sample(purpose,14),...relevant,...sample(duties.length?duties:operative,12)]);
-  const passages=all.filter(b=>chosen.has(b)).map(({text,page})=>({text,page}));
+  // Short measures fit as-is. On longer ones, reserve space for the
+  // operative language answering the question before sampling duties.
+  let passages=all;
+  if(all.length>32){
+    const relevant=rankBillPassages(parts.some(p=>purposeEnd.test(p.text))?operative:all,question);
+    const chosen=new Set([...sample(purpose,relevant.length>6?7:14),...relevant]);
+    for(const pool of [operative.filter(b=>legislativeVerb.test(b.text)),operative,all]){
+      if(chosen.size===32)break;
+      for(const p of sample(pool.filter(b=>!chosen.has(b)),32-chosen.size))chosen.add(p);
+    }
+    passages=all.filter(p=>chosen.has(p));
+  }
   return {codes,passages,pageCount:row.extraction==="pdf"?row.anchors.length:null};
 }
 
@@ -213,7 +220,7 @@ async function indexedVersion(ctx,source){
   return data;
 }
 
-export function createBillReader({archive=georgiaArchive,details=createGeorgiaDetails({official:legisGaFetch,commons})}={}){
+export function createDocumentReader(details){
   // Only public, validated snapshots enter this small cache. Questions,
   // user objects and derived answers never do.
   const cache=new Map();
@@ -236,6 +243,11 @@ export function createBillReader({archive=georgiaArchive,details=createGeorgiaDe
     catch(error){if(cache.get(key)?.work===work)cache.delete(key);throw error}
     finally{running--}
   }
+  return document;
+}
+
+export function createBillReader({archive=georgiaArchive,details=createGeorgiaDetails({official:legisGaFetch,commons})}={}){
+  const document=createDocumentReader(details);
   return async function read({ctx,filters,question,sources}){
     const session=ctx.sessions?.find(s=>s.state==="GA"&&Number(s.session_id)===Number(ctx.selected.session_id));
     check(session);

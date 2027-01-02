@@ -5,8 +5,10 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useWorkspace, profiles } from "@/lib/WorkspaceContext";
+import { useLegislativeSession } from "@/lib/LegislativeSessionContext";
 import { ViewBoundary } from "@/components/experience/ViewBoundary";
-import { professionalViews } from "@/components/experience/priorities";
+import { legivoIntent } from "@/components/experience/legivoIntent";
+import { pastSession, professionalViews, sessionCaption } from "@/components/experience/priorities";
 import WorkspaceSetup from "@/components/experience/WorkspaceSetup";
 import PriorityList from "@/components/experience/PriorityList";
 import BriefingAgenda from "@/components/experience/BriefingAgenda";
@@ -58,6 +60,7 @@ function Shortcuts({profile}) {
 
 export default function Home() {
   const {selected,team} = useWorkspace();
+  const {selectedSession} = useLegislativeSession();
   const profile = selected.profile;
   const view = professionalViews[profile];
   const assistant = new URLSearchParams({
@@ -66,7 +69,9 @@ export default function Home() {
   return <div className="lp-home">
     <header className="mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
       <div>
-        <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-teal-700">{dateLabel.format(new Date())}</p>
+        <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-teal-700">
+          {pastSession(selectedSession) ? "Past session · "+sessionCaption(selectedSession) : dateLabel.format(new Date())}
+        </p>
         <h1>{view.title}</h1>
         <p className="mt-2 text-sm text-slate-600">
           {profiles[profile]} · {team ? team.name+" · "+team.access+" access" : "Personal workspace"}
@@ -75,7 +80,7 @@ export default function Home() {
       <div className="flex flex-wrap items-center gap-2">
         <WorkspaceSetup />
         <Button asChild className="rounded-lg bg-slate-900 shadow-none hover:bg-slate-700">
-          <Link to={"/Legivo?"+assistant}><Sparkles size={16}/>{view.action}</Link>
+          <Link {...legivoIntent} to={"/Legivo?"+assistant}><Sparkles size={16}/>{view.action}</Link>
         </Button>
       </div>
     </header>

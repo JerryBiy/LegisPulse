@@ -147,3 +147,16 @@ test("Georgia special-session HB1EX maps only to HB1 in its own archive and excl
   assert.equal(bill.texts[0].state_link,base+"2026EX/249298");
   await guard(service.text(special,249505));
 });
+
+test("Only the explicit search preview adapter can read an associated floor amendment",async()=>{
+  const urls=[];
+  const service=fixture({send:async url=>{urls.push(url);return new Response("%PDF-1.4 synthetic%%EOF")}});
+  const bill=await service.bill(record);
+  assert.deepEqual(bill.amendments.map(m=>m.doc_id),[999]);
+  assert.ok(bill.texts.every(v=>v.doc_id!==999));
+  await guard(service.text(record,999));
+  await guard(service.preview(record,888));
+  const extra=await service.preview(record,999);
+  assert.equal(extra.amendment,true);
+  assert.deepEqual(urls,[base+"20252026/999"]);
+});

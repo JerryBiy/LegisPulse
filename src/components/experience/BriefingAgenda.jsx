@@ -8,7 +8,7 @@ import {
   filterMeetingsForSession, resolveLegisGaSessionMapping,
 } from "@/services/legisGa";
 import { meetingWorkspaceUrl } from "@/services/meetingWorkflow";
-import { agendaDays } from "./priorities";
+import { agendaDays, pastSession } from "./priorities";
 
 const timeZone = "America/New_York";
 const month = new Intl.DateTimeFormat("en-US",{timeZone,month:"short"});
@@ -26,7 +26,7 @@ async function upcoming(client, session, state) {
   const first = Number(session.year_start);
   const last = Number(session.year_end || first);
   if (!first || !last) throw Error("Missing session years");
-  if (Number(year.format(start)) > last || Number(year.format(end)) < first) return [];
+  if (pastSession(session, start) || Number(year.format(start)) > last || Number(year.format(end)) < first) return [];
   const mapping = await client.fetchQuery({
     queryKey: ["legisGaSessionMapping", state, session.session_id],
     queryFn: () => resolveLegisGaSessionMapping(session),
@@ -43,6 +43,7 @@ async function upcoming(client, session, state) {
 
 export default function BriefingAgenda() {
   const { selectedSession: session, state, selectedSessionId: sid, isReady } = useLegislativeSession();
+  const archived = pastSession(session);
   const client = useQueryClient();
   const shared = {enabled:isReady, refetchInterval:everyFiveMinutes, staleTime:everyFiveMinutes};
   const personal = useQuery({
@@ -63,7 +64,7 @@ export default function BriefingAgenda() {
   const failed = personal.isError || official.isError;
   return <section className="lp-panel" aria-label="Upcoming meetings">
     <header className="lp-panel-head">
-      <h2>Next {agendaDays} days</h2>
+      <h2>{archived ? "Personal calendar" : "Next "+agendaDays+" days"}</h2>
       <Link className="lp-more" to="/Calendar">Calendar <ArrowUpRight size={14}/></Link>
     </header>
     {loading && <p className="p-5 text-sm text-slate-600" role="status">Checking calendars…</p>}
@@ -76,7 +77,8 @@ export default function BriefingAgenda() {
     </div>}
     {!loading && !failed && !events.length && <div className="px-5 py-5 text-sm leading-relaxed text-slate-600">
       <CalendarDays size={19} className="mb-2 text-teal-700" aria-hidden="true"/>
-      No upcoming hearings or personal events found in this session.
+      {archived ? "No personal events in the next "+agendaDays+" days. Open Calendar for past hearings." :
+        "No upcoming hearings or personal events found in this session."}
     </div>}
     {events.length > 0 && <>
       <ol className="divide-y divide-slate-100">

@@ -4,7 +4,7 @@ import { readBillPages } from "../src/services/archivePages.js";
 import { normalizeProviderSession } from "../src/services/legisGa.js";
 import { legisGaFetch } from "./lcRecheck.js";
 import { createCommons, commonsMaster } from "./georgiaCommons.js";
-import { matchGeorgiaSession, officialMaster, reconcileGeorgia } from "./georgiaMaster.js";
+import { matchGeorgiaSession, officialMaster, reconcileGeorgia, searchGeorgiaText } from "./georgiaMaster.js";
 
 const minute = 60000;
 const positive = id => Number.isSafeInteger(Number(id)) && Number(id)>0;
@@ -141,7 +141,10 @@ export function createGeorgiaArchive({
     }
     return (await get(session,client)).records.find(matches);
   }
-  return {get,find,getDirectory};
+  async function search(input,phrase,page) {
+    return searchGeorgiaText(archiveSession(input),await getDirectory(),official,phrase,page);
+  }
+  return {get,find,getDirectory,search};
 }
 
 export const commons = createCommons();

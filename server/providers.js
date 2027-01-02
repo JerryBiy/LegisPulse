@@ -4,6 +4,8 @@ import {Buffer} from "node:buffer";
 import { georgiaArchive, commons } from "./archive.js";
 import { createGeorgiaDetails } from "./georgiaDetail.js";
 import { legisGaFetch } from "./lcRecheck.js";
+import { createDocumentReader, pages } from "./legivoBill.js";
+import { textPhrase } from "../src/lib/billSearch.js";
 import { recordingReader } from "./legivoMeetings.js";
 
 const usage = new Map();
@@ -70,8 +72,23 @@ export function chatSettings(env, limit, temperature) {
   return {model,temperature,max_tokens:limit};
 }
 
-async function georgiaResponse(ctx,{operation,params={}},archive,details,recordings) {
-  if (!["getSessionList","getMasterList","getBill","getBillText","listRecordings"].includes(operation) ||
+// Search hits identify measures, not versions. Check the actual current text
+// before quoting it. A missing passage here cannot rule out earlier versions.
+export function passagePreview(row,phrase) {
+  const key=phrase.toLowerCase(), matches=[];
+  for (const {page,text} of pages(row)) {
+    const at=text.toLowerCase().indexOf(key);
+    if(at<0)continue;
+    const end=at+key.length;
+    matches.push({page,before:(at>100?"…":"")+text.slice(Math.max(at-100,0),at),
+      match:text.slice(at,end),after:text.slice(end,end+155)+(text.length>end+155?"…":"")});
+    if(matches.length===4)break;
+  }
+  return {version:row.title,url:row.source_url,matches};
+}
+
+async function georgiaResponse(ctx,{operation,params={}},archive,details,recordings,readDocument) {
+  if (!["getSessionList","getMasterList","getBill","getBillText","listRecordings","searchText","previewText"].includes(operation) ||
     !params || typeof params!=="object" || Array.isArray(params) || (params.state && params.state!=="GA")) fail(400);
   const sessions=ctx.sessions.filter(s=>s.state==="GA");
   if (operation==="getSessionList") return {status:"OK",sessions};
@@ -80,6 +97,28 @@ async function georgiaResponse(ctx,{operation,params={}},archive,details,recordi
   if (!numeric(sid)) fail(400);
   const session=sessions.find(s=>Number(s.session_id)===Number(sid));
   if (!session) fail(403);
+  if(operation==="searchText" || operation==="previewText"){
+    if(Number(ctx.selected?.session_id)!==Number(sid))fail(403);
+    const phrase=textPhrase(params.phrase);
+    if(!phrase)fail(400);
+    const base={status:"OK",session_id:session.session_id,phrase};
+    if(operation==="searchText"){
+      const page=params.page??0;
+      if(!Number.isInteger(page)||page<0||page>=5000)fail(400);
+      return {...base,page,...await archive.search(session,phrase,page)};
+    }
+    const number=params.billNumber;
+    if(typeof number!=="string"||!/^[HS][BR][1-9]\d{0,5}[A-Z]*$/.test(number)||!numeric(params.id))fail(400);
+    const record=await archive.find(session,ctx.archiveReader,null,number);
+    if(record?.bill_number!==number||Number(record.session_id)!==Number(sid)||
+       Number(record.ga_legislation_id)!==Number(params.id))fail(404);
+    const bill=await details.bill(record);
+    const versions=[...bill.texts,...(bill.amendments||[])];
+    const meta=params.document==null ? versions[0] : versions.find(v=>v.doc_id===params.document);
+    if(!meta)fail(404);
+    return {...base,number,document:meta.doc_id,versions:versions.map(v=>({id:v.doc_id,name:v.name||v.type,amendment:v.amendment})),
+      ...passagePreview(await readDocument(record,meta),phrase)};
+  }
   if(operation==="listRecordings"){
     if(Number(ctx.selected?.session_id)!==Number(sid)||ctx.selected?.state!=="GA")fail(403);
     return {status:"OK",session_id:session.session_id,recordings:await recordings.list(session)};
@@ -109,6 +148,7 @@ export function buildProviderHandler({
   env=providerSettings(process.env), authenticate=verified, send=fetch, archive=georgiaArchive,
   details=createGeorgiaDetails({official:legisGaFetch,commons,send}), recordings=recordingReader
 }={}) {
+ const readDocument=createDocumentReader({text:details.preview||details.text});
  return async function provider(req,res,kind){
   res.setHeader("Cache-Control","no-store");
   res.setHeader("Content-Type","application/json");
@@ -124,7 +164,7 @@ export function buildProviderHandler({
     const options={method:"POST",headers:{"Content-Type":"application/json"},signal:AbortSignal.timeout(60000),redirect:"error"};
     let url;
     if(kind==="georgia"){
-      const body=await georgiaResponse(ctx,json(raw),archive,details,recordings);
+      const body=await georgiaResponse(ctx,json(raw),archive,details,recordings,readDocument);
       return res.end(JSON.stringify(body));
     }else if(kind==="analysis"||kind==="speech"){
       if(!env.OPENAI_API_KEY || env.PULSE_AI_ENABLED!=="true")fail(503);

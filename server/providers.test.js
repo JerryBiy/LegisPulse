@@ -1,7 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Readable} from 'node:stream';
-import {buildProviderHandler,providerSettings} from './providers.js';
+import {buildProviderHandler,providerSettings,passagePreview} from './providers.js';
+import {billSearch,textPhrase} from '../src/lib/billSearch.js';
 import viteConfig from '../vite.config.js';
 
 
@@ -125,4 +126,28 @@ test('Georgia routes resolve session-bound records before detail or PDF access w
  assert.equal((await request('getBillText',{sessionId:999,id:444})).status,400);
  assert.equal((await request('getBillText',{sessionId:999,billId:144,id:444})).body.text.doc_id,444);
  assert.equal((await request('getBillText',{sessionId:999,billId:155,id:444})).status,404);
+});
+
+test("Text requests use only the active session and a bounded literal phrase",async()=>{
+ const seen=[];
+ const archive={search:async (s,q,p)=>{seen.push([s.session_id,q,p]);return {rows:[],total:0}},
+   find:async()=>({session_id:999,bill_number:"HB10",ga_legislation_id:37})};
+ const opts={env:{},archive,ctx:{...ctx,sessions:[...ctx.sessions,{state:"GA",session_id:888}]}};
+ const run=(params={},operation="searchText")=>call("georgia",{operation,params:{sessionId:999,phrase:'“20-2-1185”',...params}},opts);
+ assert.equal((await run()).body.total,0);
+ assert.equal((await run({sessionId:888})).status,403);
+ for(const params of [{phrase:"abc?private"},{phrase:'ab"zz'},{phrase:["bill"]},{page:"1"},{page:-1},{page:1.2}])
+   assert.equal((await run(params)).status,400);
+ assert.equal((await run({billNumber:"HB10",id:38},"previewText")).status,404);
+ assert.deepEqual(seen,[[999,"20-2-1185",0]]);
+ assert.equal(textPhrase(" panic   alert "),"panic alert");
+ assert.equal(billSearch("Explain SB 3 EX").number,"SB3EX");
+ assert.equal(billSearch("SB 3 EX",{special:true}).number,"SB3");
+ assert.equal(billSearch("SB 3 EX").score({bill_number:"SB3"}),0);
+});
+test("Preview quotes the matched spelling and page, including after non-BMP characters",()=>{
+ const first="🚦 GA records and background. ";
+ const row={content:first+"Prior Panic Alert text. ",extraction:"pdf",checked:true,anchors:[{offset:0},{offset:Array.from(first).length}]};
+ assert.deepEqual(passagePreview(row,"panic alert").matches,[{page:2,match:"Panic Alert",before:"Prior ",after:" text."}]);
+ assert.equal(passagePreview(row,"a different topic").matches.length,0);
 });

@@ -51,6 +51,44 @@ module.exports = async function analyst({server,page,go,click,expect,shot,uid,re
   await page.getByLabel('Search session bills').fill('school safety')
   await expect(/Education, safety and transportation/)
   await shot('Research-desk')
+  // A phrase absent from listings can still match a bill or an amendment.
+  const textRoute=async route=>{
+    const {operation,params}=route.request().postDataJSON()
+    if(!["searchText","previewText"].includes(operation))return route.fallback()
+    assert.equal(params.sessionId,9001)
+    const base={session_id:9001,phrase:params.phrase,status:"OK"}
+    if(operation==="searchText")return route.fulfill({json:{...base,page:params.page,total:1,
+      rows:[{id:17,number:"HB10",title:"Education bill with a text hit"}]}})
+    const doc=params.document||100
+    return route.fulfill({json:{...base,number:"HB10",document:doc,versions:[{name:"Passed",id:100},
+      {name:"Amendment 1",id:200,amendment:true}],url:"https://www.legis.ga.gov/api/legislation/document/20252026/"+doc,
+      matches:doc===200?[{page:4,before:"Provide a ",match:"panic alert",after:" system."}]:[]}})
+  }
+  await page.route('**/api/providers/georgia',textRoute)
+  await page.getByLabel('Search session bills').fill("panic alert")
+  await expect('1 full-text match')
+  await click('Check passage')
+  await expect(/exact phrase wasn’t found/)
+  await page.getByLabel("Text version of HB 10").selectOption("200")
+  await expect(/Verify adoption/)
+  assert.ok((await page.getByRole("link",{name:/Page 4/}).getAttribute("href")).endsWith("/200#page=4"))
+  await shot("Full-text-search")
+  await go('/Dashboard')
+  await page.getByLabel("Search bills by number, title or sponsor").fill("panic alert")
+  await expect('1 full-text match')
+  await go('/Knowledge')
+  await page.getByPlaceholder('HB 268, committee or topic').fill('panic alert')
+  await click('Search')
+  await expect('1 full-text match')
+  await go('/Legivo')
+  await form.fill('panic alert')
+  await click('Search bill text')
+  await click('Use HB 10')
+  await expect('Change bill')
+  assert.equal(await form.inputValue(),'HB 10')
+  await page.unroute('**/api/providers/georgia',textRoute)
+  await go('/')
+  await page.getByLabel('Search session bills').fill('school safety')
   await link('Summarize HB10')
   await expect('Change bill')
   await click('Change bill')
@@ -79,6 +117,32 @@ module.exports = async function analyst({server,page,go,click,expect,shot,uid,re
   await click('Reopen')
   await expect('Mark done')
   await page.getByRole('link',{name:'Open HB 10'}).first().waitFor()
+
+  // A selected question can be edited before saving. The page remains
+  // available from the task list, without putting question text into the URL.
+  const question='How will schools test alerts with emergency responders?'
+  const pdf='https://www.legis.ga.gov/api/legislation/document/20252026/100001'
+  await page.route('**/api/legivo',async route=>{
+    const {selected}=route.request().postDataJSON()
+    await route.fulfill({json:{selected,review:{kind:'brief',document:'100001',publisher:'Fixture',pageCount:8},
+      entries:[{label:'Question',analysis:question,quote:'Schools shall test emergency alerts.',extract:true,page:7}],
+      sources:[{kind:'version',ref:'version:fixture',bill:'HB10',state:'GA',session:9001,visibility:'archive',
+        version:'Synthetic draft',anchor:'text · p. 7',url:pdf}]}})
+  })
+  await go('/Legivo?intent=brief&bill=HB10&sessionId=9001')
+  await click('Sources only')
+  await expect(/Questions for witnesses/)
+  await shot('Witness-question')
+  await link('Create task from this question')
+  assert.doesNotMatch(page.url(),/schools/)
+  const action=await task.inputValue()
+  assert.ok(action.includes('HB 10 · p. 7')&&action.endsWith(question))
+  await click('Add task')
+  await page.getByRole('listitem').filter({hasText:action}).first().waitFor()
+  await go('/Workspace')
+  await expect(action)
+  assert.equal(await page.getByRole('link',{name:'Read p. 7'}).getAttribute('href'),pdf+'#page=7')
+  await page.unroute('**/api/legivo')
 
   const operations=[]
   await page.route('**/api/providers/georgia',async route=>{
@@ -182,7 +246,7 @@ module.exports = async function analyst({server,page,go,click,expect,shot,uid,re
   // A copied meeting URL has no router state. Newly observed meetings may
   // only be available in the current user's RLS-protected observation cache.
   const meeting = {
-    id:'legis-calendar-test', title:'Calendar test committee',
+    id:'legis-calendar-test', title:'Calendar test committee', chamber:2,
     start_time:'2026-12-15T12:00:00-05:00', end_time:'2026-12-15T18:00:00Z',
   }
   await request(db,uid,`insert into meeting_observations(state,session_id,id,start_time,data)
@@ -190,12 +254,27 @@ module.exports = async function analyst({server,page,go,click,expect,shot,uid,re
   await request(db,uid,`insert into meeting_agenda_workspaces
     (state,session_id,meeting_id,meeting_title,meeting_start,committee_name,official_agenda_bill_numbers)
     values('GA',9001,$1,$2,$3,'Calendar test','{}')`,[meeting.id,meeting.title,meeting.start_time])
+  const recalled=[{seconds:1565,text:'The committee discussed Senate Bill 10 EX on election equipment.'}]
+  const priorNotes={...buildNotes(recalled),bills:[{bill:'SB10',seconds:1565}]}
+  await db.query("insert into ga_meeting_briefs(video_id,meeting_date,session_id,chamber,title,status,origin,notes,turns) values ('12345680','2026-12-15',9001,'Senate','Senate Calendar test committee, December 15, 2026','ready','vimeo',$1,$2)",
+    [JSON.stringify(priorNotes),JSON.stringify(recalled)])
   await go('/MeetingWorkspace?meetingId='+meeting.id+'&sessionId=9001&state=GA')
   await expect(meeting.title)
   await expect('Tuesday, December 15, 2026')
   await expect('12:00 PM ET')
   await expect('No bills on the working agenda')
   await shot('Meeting-direct-link')
+  await link('Open automatic notes')
+  await expect(/Synthetic SB10/)
+  await shot('Special-session-mention')
+  assert.equal(await page.getByRole('link',{name:'Summarize SB10',exact:true}).count(),0)
+  await link('Open working agenda')
+  await expect(meeting.title)
+  await link('Open automatic notes')
+  await click(/SB 10EX .*Switch to 2026 1st Special/)
+  await expect('Change bill')
+  assert.equal(await form.inputValue(),'SB 10')
+  assert.equal(new URL(page.url()).searchParams.get("sessionId"),'9002')
   await go('/MeetingWorkspace?meetingId='+meeting.id+'&sessionId=9002&state=GA')
   await expect('Meeting not found')
   assert.deepEqual(ai,[])

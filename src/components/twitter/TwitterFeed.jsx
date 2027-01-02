@@ -42,9 +42,11 @@ export default function XFeed({
   sessionId,
   trackedBillNumbers = [],
   showAllPosts = false,
+  savedOnly = false,
 }) {
   const [posts, setPosts] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const requestIdRef = useRef(0);
 
   const loadPosts = useCallback(async () => {
@@ -55,6 +57,7 @@ export default function XFeed({
       return;
     }
     setIsLoading(true);
+    setLoadFailed(false);
     try {
       const postsData = await api.entities.XPost.list(
         sessionId,
@@ -64,10 +67,9 @@ export default function XFeed({
       );
       if (requestId !== requestIdRef.current) return;
       setPosts(postsData);
-    } catch (error) {
+    } catch {
       if (requestId !== requestIdRef.current) return;
-      console.error("Error loading X posts:", error);
-      setPosts([]);
+      setLoadFailed(true);
     }
     if (requestId === requestIdRef.current) setIsLoading(false);
   }, [sessionId, state]);
@@ -153,11 +155,14 @@ export default function XFeed({
           className="gap-2"
         >
           <RefreshCw className={`h-4 w-4 ${isLoading ? "animate-spin" : ""}`} />
-          Refresh
+          {savedOnly ? "Reload saved posts" : "Refresh"}
         </Button>
       </div>
 
-      {!showAllPosts && normalizedTrackedBills.size === 0 && (
+      {loadFailed && <p role="alert" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+        Saved posts could not refresh. {posts.length>0 && "Showing the previous copy."}
+      </p>}
+      {!showAllPosts && normalizedTrackedBills.size === 0 && !loadFailed && (
         <Card className="border-dashed">
           <CardContent className="p-8 text-center">
             <AlertCircle className="mx-auto mb-3 h-12 w-12 text-slate-400" />
@@ -165,8 +170,7 @@ export default function XFeed({
               No Personal or Team Bills
             </h4>
             <p className="text-sm text-slate-600">
-              Track a bill personally or add it to a team to receive matching X
-              early alerts.
+              Choose All Official X Posts to see saved records for this session.
             </p>
           </CardContent>
         </Card>
@@ -317,7 +321,7 @@ export default function XFeed({
             })}
           </AnimatePresence>
         </div>
-      ) : (
+      ) : !loadFailed && (showAllPosts || normalizedTrackedBills.size > 0) && (
         <Card className="border-dashed">
           <CardContent className="p-8 text-center">
             <XIcon className="mx-auto mb-3 h-12 w-12 text-slate-400" />
@@ -325,16 +329,15 @@ export default function XFeed({
               {showAllPosts ? "No X Posts Yet" : "No Matching Bill Alerts Yet"}
             </h4>
             <p className="text-sm text-slate-600">
-              {showAllPosts
-                ? "Official Georgia legislative posts for this session will appear here."
-                : "New official posts about your personal or team bills will appear here."}
+              {showAllPosts ? "No official posts are saved for this session." :
+                "No posts about these bills were found in the latest 50 saved posts."}
             </p>
           </CardContent>
         </Card>
       )}
 
       <p className="text-center text-xs text-slate-500">
-        X posts provide early alerts. Georgia’s official records confirm bill status.
+        Only the latest 50 saved posts are shown. Check Georgia’s official records for bill status.
       </p>
     </div>
   );
