@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { captureNotes, savedRecording } from "./legivoRecordings";
 import { currentScope, supabase } from "./supabase";
 import { assembleDraft, normalizeEvidence, queryArgs, rankSources, reviewDraft, scopeMatches, PROMPT_VERSION } from "./legivoEvidence";
 
@@ -28,7 +29,11 @@ export function useRevalidate(record,invalidate) {
           const {error,data}=await supabase.from("research_artifacts").select("id").eq("id",record.saved).limit(1);
           if(error||data?.[0]?.id!==record.saved)throw Error();
         }
-        if(record.filters&&record.sources?.length){
+        if(record.recording?.capture){
+          const snapshot=await savedRecording(record.recording.capture,record.selected);
+          if(snapshot.updated!==record.recording.updated||JSON.stringify(snapshot.turns)!==JSON.stringify(record.recording.turns))throw Error();
+        }
+        if(record.filters&&record.sources?.length&&(!record.recording||record.backing)){
           // Live PDFs are bound to the visible archive bill. Verify that
           // original access record, instead of comparing it to a PDF excerpt.
           const rows=await retrieve(record.selected,record.backing?.filters||record.filters);
@@ -71,14 +76,19 @@ async function requestAnalysis(selected,filters,intent,question,allowAI) {
 export async function prepareDraft({selected,filters,intent,question,allowAI}) {
   const start=performance.now(),key=currentScope();
   let result=null;
-  const billReview=intent==="research"&&!!filters.bill&&!filters.meeting&&!filters.query.trim()&&filters.scope==="official";
-  if((allowAI||billReview) && filters.scope==="official"){
+  const meeting=intent==="meeting";
+  const billReview=["research","brief"].includes(intent)&&!!filters.bill&&!filters.meeting&&!filters.query.trim()&&filters.scope==="official";
+  if(meeting&&filters.scope==="workspace"&&/^capture:[0-9a-f-]{36}$/i.test(filters.meeting)){
+    result=await captureNotes(filters,selected);
+  }else if((allowAI||billReview||meeting) && filters.scope==="official"){
     try{result=await requestAnalysis(selected,filters,intent,question,allowAI)}
     catch(error){
       if(error.message==="Access changed.")throw error;
       result={outcome:"unavailable"};
     }
   }
+  if(meeting&&!result?.recording)throw Error(result?.reason==="limited"?"Too many requests. Try again in a minute.":
+    "I couldn’t verify this transcript in the selected session. Try another meeting or retry shortly.");
   let sources=result?.sources||await retrieve(selected,filters);
   let ranked=false;
   if(!result?.entries&&sources.length>1){
@@ -90,8 +100,22 @@ export async function prepareDraft({selected,filters,intent,question,allowAI}) {
     }
   }
   if(currentScope()!==key)throw Error("Access changed.");
-  const missing=billReview&&!result?.review&&!sources.some(s=>s.kind==="version"&&s.anchor?.startsWith("text"));
-  const draft=result?.review?reviewDraft(result):missing?{text:"",gaps:[]}:assembleDraft(intent,sources,result?.entries,selected.profile);
+  const versions=sources.filter(s=>s.kind==="version"&&s.anchor?.startsWith("text")&&s.excerpt);
+  const missing=billReview&&!result?.review&&!versions.length;
+  const topic=intent==="research"&&filters.scope==="official"&&!filters.bill&&!filters.version&&sources.length;
+  let draft;
+  if(result?.review)draft=reviewDraft(result);
+  else if(missing||topic)draft={text:"",gaps:[]};
+  else if(["research","brief"].includes(intent)&&filters.scope!=="official"&&sources.length){
+    const rows=sources.filter(s=>s.excerpt);
+    draft={text:rows.length?["Workspace search · Source excerpts",...rows.map(s=>
+      [s.title,s.version,s.issued,s.anchor,s.excerpt.slice(0,1200),s.ref].filter(Boolean).join("\n"))].join("\n\n"):"",gaps:[]};
+  }else if(billReview){
+    // Offline mode may have several indexed excerpts. Keep versions separate
+    // and do not present the newest matching fragment as the entire bill.
+    const limit="Full bill text is unavailable. These are archived excerpts only.";
+    draft={text:[limit,...versions.map(s=>[s.title,s.version,s.issued,s.anchor,s.excerpt,s.ref].filter(Boolean).join("\n"))].join("\n\n"),gaps:[]};
+  }else draft=assembleDraft(intent,sources,result?.entries,selected.profile);
   const outcome=!sources.length?"no-evidence":!allowAI?"extract":result?.outcome||"extract";
   const audit={
     ...locationFields(selected),intent,outcome,tool:filters.scope,model:result?.model||null,
@@ -105,9 +129,9 @@ export async function prepareDraft({selected,filters,intent,question,allowAI}) {
       "I couldn't verify that version. Check its document number or clear the version filter.":
       !sources.length?"I couldn't find that bill in this Georgia session. Check the bill number or switch sessions.":
       "I found the bill listing, but couldn't read its text. Open the official record below or try again shortly.");
-  }else if(!result?.review){
+  }else if(!result?.review&&!billReview){
     if(outcome==="unavailable")draft.gaps.push("AI is unavailable. Showing source passages only.");
     if(outcome==="rejected")draft.gaps.push("The answer could not be verified. Showing source passages only.");
   }
-  return {...draft,selected,sources,filters,audit,ranked,review:result?.review,backing:result?.backing,refs:sources.map(s=>s.ref)};
+  return {...draft,selected,sources,filters,audit,ranked,review:result?.review,backing:result?.backing,refs:meeting&&!result?.backing?[]:sources.map(s=>s.ref)};
 }

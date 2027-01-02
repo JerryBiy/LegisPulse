@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { ChevronDown, ExternalLink, FileText, Minus, Plus } from "lucide-react";
+import { tasks, noFinding } from "@/lib/legivoTasks";
 import { billLabel, safeSource } from "@/lib/legivoEvidence";
 
 const pageHref=(source,page)=>{
@@ -37,7 +38,10 @@ export default function BillReview({record,full}){
   const {review,entries,sources,note}=record;
   const source=sources[0];
   const url=safeSource(source.url);
-  const facts=entries.filter(e=>e.label==="Proposal");
+  const brief=review.kind==="brief";
+  const task=tasks[review.kind||"research"];
+  const groups=brief?task.groups:task.groups.slice(0,1);
+  const sections=review.focused?[["Answer","Your question"],...groups]:groups;
   const quotes=[...new Map(entries.map(e=>[e.quote,e])).values()];
   const mixed=entries.some(e=>e.extract)&&entries.some(e=>!e.extract);
   const findings=rows=>rows.length?<ul className="space-y-2.5 text-[15px] leading-6 text-slate-800">
@@ -49,7 +53,7 @@ export default function BillReview({record,full}){
   return <div className="space-y-5 [overflow-wrap:anywhere]">
     <header className="flex flex-wrap items-start justify-between gap-2">
       <div>
-        <h2 className="text-xl font-semibold tracking-tight">{billLabel(source.bill)} <span className="font-normal text-slate-500">· Bill summary</span></h2>
+        <h2 className="text-xl font-semibold tracking-tight">{billLabel(source.bill)} <span className="font-normal text-slate-500">· {task.name}</span></h2>
         <p className="mt-1 text-xs leading-5 text-slate-600">{[source.version,source.issued,review.pageCount&&review.pageCount+" pages"].filter(Boolean).join(" · ")}</p>
       </div>
       {url&&<a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 py-1 text-sm font-semibold text-teal-700 hover:underline">
@@ -57,11 +61,15 @@ export default function BillReview({record,full}){
       </a>}
     </header>
     {note&&<p role="status" className="rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-700">{note}</p>}
-    <section>
-      <h3 className="mb-2 font-semibold">What the bill does</h3>
-      {findings(facts)}
-    </section>
-    {review.requestedAI&&<section className="border-t border-slate-200 pt-5">
+    {sections.map(([label,heading])=>{
+      const rows=entries.filter(e=>e.label===label);
+      return <section key={label} className={label==="Question"?"rounded-xl bg-teal-50/70 p-4":""}>
+        <h3 className="mb-2 font-semibold">{heading}</h3>
+        {label==="Issue"&&<p className="mb-2 text-xs text-slate-600">Suggested topics for committee review.</p>}
+        {rows.length?findings(rows):<p className="text-sm text-slate-600">{noFinding(label)}</p>}
+      </section>;
+    })}
+    {!brief&&review.requestedAI&&<section className="border-t border-slate-200 pt-5">
       <h3 className="font-semibold">Possible arguments</h3>
       <p className="mb-3 mt-1 text-xs leading-5 text-slate-600">These interpretations describe potential effects. They do not represent testimony.</p>
       <div className={"grid gap-3 "+(full?"md:grid-cols-2":"")}>
@@ -73,7 +81,7 @@ export default function BillReview({record,full}){
         </div>)}
       </div>
     </section>}
-    <CodeSections codes={review.codes} source={source}/>
+    {!brief&&<CodeSections codes={review.codes} source={source}/>}
     <details className="text-sm">
       <summary className="cursor-pointer font-medium text-teal-800">Source passages ({quotes.length})</summary>
       <p className="mt-3 text-xs leading-5 text-slate-600">{review.publisher} · {review.document} · {source.anchor.split(" · ").at(-1)}</p>

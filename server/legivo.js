@@ -1,9 +1,12 @@
 import { Buffer } from "node:buffer";
 import { createClient } from "@supabase/supabase-js";
 import { chatSettings, isLuna, providerSettings } from "./providers.js";
-import { intents, normalizeBill, normalizeEvidence, queryArgs, scopeMatches, specialist, PROMPT_VERSION } from "../src/lib/legivoEvidence.js";
+import { billsInQuestion, intents, normalizeBill, normalizeEvidence, queryArgs, scopeMatches, specialist, PROMPT_VERSION } from "../src/lib/legivoEvidence.js";
 import {extractLCNumber} from "../src/services/legiscanMapping.js";
-import {createBillReader,policyEntries,purposeEntries} from "./legivoBill.js";
+import {recordingReader} from "./legivoMeetings.js";
+import {recordingPattern} from "./georgiaCommons.js";
+import {asksQuestion,taskLabels,transcriptExtracts} from "../src/lib/legivoTasks.js";
+import {briefEntries,createBillReader,policyEntries,purposeEntries} from "./legivoBill.js";
 
 const allowed = (obj, keys) => obj && typeof obj === "object" && !Array.isArray(obj) && Object.keys(obj).every(k => keys.includes(k));
 const fail = status => {throw Object.assign(Error("Legivo request failed"),{status})};
@@ -26,13 +29,14 @@ async function readRequest(req) {
     (filters.bill && !normalizeBill(filters.bill)) || (!filters.query.trim()&&!filters.bill&&!filters.meeting&&!filters.version))fail(400);
   if(!selected || selected.state!=="GA" || !Number.isSafeInteger(Number(selected.session_id)) ||
      (selected.team_id!=null && !/^[a-f\d-]{36}$/i.test(selected.team_id)))fail(400);
-  // The no-AI path accepts only an explicit public measure lookup, never a
+  // The no-AI path accepts only a public bill or recording lookup, never a
   // free-text question. It cannot fall through to model completion.
   if(request.allowPublicAI!==true&&!(request.allowPublicAI===false&&request.question===""&&
-     isBillReview(request.intent,filters)))fail(400);
+     (isBillReview(request.intent,filters)||isRecording(request.intent,filters))))fail(400);
   return request;
 }
-const isBillReview=(intent,filters)=>intent==="research"&&!!filters.bill&&!filters.meeting&&!filters.query.trim();
+const isBillReview=(intent,filters)=>["research","brief"].includes(intent)&&!!filters.bill&&!filters.meeting&&!filters.query.trim();
+const isRecording=(intent,filters)=>intent==="meeting"&&recordingPattern.test(filters.meeting)&&!filters.bill&&!filters.version&&!filters.query.trim();
 async function authenticated(token,env,team) {
   const url=env.SUPABASE_URL||env.VITE_SUPABASE_URL;
   const key=env.SUPABASE_ANON_KEY||env.VITE_SUPABASE_ANON_KEY;
@@ -65,8 +69,8 @@ export function checkedEntries(value,sources) {
     const codes=s=>s.match(/\b\d{1,2}[A-Z]?-\d{1,3}[A-Z]?-\d{1,4}(?:\.\d+)*\b/g)||[];
     const cited=codes(entry.quote);
     if(codes(entry.label+" "+entry.analysis).some(code=>!cited.includes(code)))fail(422);
-    const ids=(entry.label+" "+entry.analysis).match(/\b(?:HB|HR|SR|SB)\s*\d+[A-Z]*\b/gi)||[];
-    if(ids.some(id=>normalizeBill(id)!==source.bill))fail(422);
+    const known=source.kind==="meeting"?billsInQuestion(entry.quote):[source.bill];
+    if(billsInQuestion(entry.label+" "+entry.analysis).some(id=>!known.includes(id)))fail(422);
     const lc=extractLCNumber(entry.label+" "+entry.analysis);
     if(lc&&lc!==source.version)fail(422);
   }
@@ -75,16 +79,16 @@ export function checkedEntries(value,sources) {
 
 // Never ask the model to reproduce the typesetting of a PDF. Keep source indices
 // stable even when a source has no usable passage. All quotes are raw substrings.
-function passageSelection(sources,review=false) {
+function passageSelection(sources,review=false,labels=[]) {
   const lookup=new Map();
   const records=sources.map(({title,version,bill,issued,excerpt},i)=>{
     const passages=[];
     if(review){
-      for(const {text,page} of sources[i].passages){
+      for(const {text,page,label} of sources[i].passages){
         if(text.length<12 || text.length>420 || forbidden.test(text) || !excerpt.includes(text))continue;
         const id=lookup.size+1;
         lookup.set(id,{index:i+1,quote:text,page});
-        passages.push({id,text});
+        passages.push({id,text,category:label});
       }
       return {title,version,bill,issued,passages};
     }
@@ -115,7 +119,7 @@ function passageSelection(sources,review=false) {
   const item={
     type:"object",additionalProperties:false,required:["passage","label","analysis"],
     properties:{passage:{type:"integer",enum:[...lookup.keys()]},
-      label:review?{type:"string",enum:["Proposal","For","Against"]}:{type:"string"},analysis:{type:"string"}}
+      label:review?{type:"string",enum:labels}:{type:"string"},analysis:{type:"string"}}
   };
   const format={type:"json_schema",json_schema:{name:"legivo_evidence",strict:true,schema:{
     type:"object",additionalProperties:false,required:["entries"],properties:{entries:{type:"array",items:item}}
@@ -126,7 +130,7 @@ function passageSelection(sources,review=false) {
       const entries=[];
       for(const item of value.entries){
         if(!allowed(item,["passage","label","analysis"])||!lookup.has(item.passage)||
-           !["Proposal","For","Against"].includes(item.label))continue;
+           !labels.includes(item.label))continue;
         const {index,quote}=lookup.get(item.passage);
         entries.push({index,quote,label:item.label,analysis:item.analysis});
       }
@@ -142,17 +146,49 @@ function passageSelection(sources,review=false) {
 
 // Validate even a custom adapter. A rejected finding cannot invalidate an
 // independently supported one, and the page always comes from the document.
-function checkedReview(response,source,passages){
+function checkedReview(response,source,passages,labels){
   if(!allowed(response,["entries"])||!Array.isArray(response.entries)||response.entries.length>7)return [];
   const verified=[];
   for(const item of response.entries){
-    if(!["Proposal","For","Against"].includes(item?.label))continue;
+    if(!labels.includes(item?.label))continue;
     const cited=passages.find(p=>p.text===item.quote);
     if(!cited||verified.some(e=>e.analysis===item.analysis))continue;
     try{checkedEntries({entries:[item]},[source])}catch{continue}
-    verified.push({...item,page:cited.page});
+    if((item.label==="Question")!==item.analysis.trim().endsWith("?"))continue;
+    if(source.kind==="meeting"){
+      if(["Decision","Follow-up"].includes(item.label)&&item.label!==cited.label)continue;
+      // Changing labels must not turn discussion into an asserted outcome.
+      if(cited.label!=="Decision"&&/\b(?:passed|approved|adopted|carried|tabled|rejected|voted to|decided to)\b/i.test(item.analysis))continue;
+      if(item.label==="Decision"&&/\b(?:fail\w*|reject\w*)\b/i.test(item.analysis)!==/\b(?:fail\w*|reject\w*)\b/i.test(cited.text))continue;
+      verified.push({...item,seconds:cited.seconds,turn:cited.turn});
+    }else verified.push({...item,page:cited.page});
   }
   return verified;
+}
+
+function reviewPrompt(intent,question){
+  const focus=asksQuestion(question,intent);
+  const labels=taskLabels(intent,focus);
+  const instructions=[
+    'Use {"entries":[{"passage":integer,"label":string,"analysis":string}]}. Allowed labels are '+labels.join(", ")+".",
+    "Use short, plain English. Give each entry a different point, grounded in its selected passage.",
+    focus?"First give one Answer addressing only the user's specific question or focus. Omit Answer if the excerpts do not establish it. Tailor the other sections to the focus.":"Treat a bill number or empty question as a request for the full selected task."
+  ];
+  if(intent==="meeting")return [...instructions,
+    "Write meeting notes from the supplied machine transcript excerpts. They may contain recognition errors. Never guess speakers, identifiers, owners or dates.",
+    "Use 2 or 3 Discussion entries for concrete subjects discussed. Use Decision only for an explicit outcome announced at THIS meeting in a Decision passage, never an earlier vote, a motion or a prediction. Use Follow-up only for explicit next steps from a Follow-up passage.",
+    "Omit unsupported categories. Do not propose actions, supply policy arguments, or add a bill summary. The server adds timestamps."
+  ];
+  instructions.push("Use only this bill version. Distinguish requirements, permissions and exceptions. Prefer the statement of purpose where revision formatting is ambiguous. Never infer enactment, existing law or testimony. Omit Code lists.");
+  if(intent==="brief")return [...instructions,
+    "Prepare a committee brief. Use 1 or 2 Provision facts explaining the mechanisms a committee needs to examine.",
+    "Give 1 or 2 Issue entries identifying specific implementation, cost, accountability or timing questions to examine, as topics rather than conclusions. Propose 2 distinct open-ended Question entries for witnesses, each about a specific provision and ending in a question mark.",
+    "Do not argue for or against the bill, invent a hearing, or suggest a witness actually spoke."
+  ];
+  return [...instructions,
+    "Write a bill summary. Give 2 or 3 distinct Proposal entries explaining material changes as facts about the text.",
+    "Give 1 or 2 For and 1 or 2 Against entries as possible policy arguments tied to specific provisions. Use conditional language. Do not assert outcomes or attribute opinions. The server supplies cited Code sections."
+  ];
 }
 
 // One bounded completion, no arbitrary tools, retries or automatic provider failover.
@@ -161,7 +197,7 @@ export async function completePublic({env,send,intent,question,profile,sources,r
   const base=new URL(env.OPENAI_BASE_URL||"https://api.openai.com/v1");
   if(base.protocol!=="https:"||base.search||base.hash||base.username||base.password)fail(503);
   const settings=chatSettings(env,1800,0.1);
-  const selection=(review||isLuna(settings.model))?passageSelection(sources,review):null;
+  const selection=(review||isLuna(settings.model))?passageSelection(sources,review,review?taskLabels(intent,asksQuestion(question,intent)):[]):null;
   const records=selection?.records??sources.map(({title,version,bill,issued,excerpt,session},i)=>({index:i+1,title,version,bill,issued,excerpt,session}));
   const messages=[
     {role:"system",content:[
@@ -172,13 +208,7 @@ export async function completePublic({env,send,intent,question,profile,sources,r
         ? "Return JSON. For each finding choose the integer passage id whose text directly supports it. The server appends its exact quote. Do not put IDs, citations, PDF line numbers or quotations in the analysis."
         : 'Return JSON only, {"entries":[{"index":1,"label":"Topic","quote":"exact substring from excerpt","analysis":"limited interpretation"}]}. Use a 12 to 420 character quote.',
       "Use 1 to 7 entries. No additional fields, URLs, HTML or bracketed citations. Label up to 90 characters, analysis up to 680. Use numbers only if present verbatim in the selected passage or its own source metadata.",
-      ...(review?[
-        'Write a plain-language bill brief as JSON only. Use {"entries":[{"passage":integer,"label":"Proposal"|"For"|"Against","analysis":string}]}.',
-        "A bill number alone asks for the full brief. Give 2 or 3 distinct Proposal entries explaining material changes as facts about the text. Address any specific question within the brief.",
-        "Give 1 or 2 For and 1 or 2 Against entries as possible policy arguments tied to specific provisions. Explain why each provision could help or cause a problem. Use conditional language. Do not assert outcomes, attribute opinions or invent testimony.",
-        "Keep each entry to one short sentence with the actor and action or effect. Distinguish requirements from permissions and exceptions. Avoid numbers unless the question requires them. The server supplies Code sections separately. Omit Code lists, labels and bill numbers from the sentences.",
-        "The excerpts are selected from one version, with line numbers removed. Prefer the statement of purpose when strikeout or insertion formatting is ambiguous. Never infer current law or enactment."
-      ]:[specialist(intent)]),
+      ...(review?reviewPrompt(intent,question):[specialist(intent)]),
       "Answer the specific question first. Skip unrelated topics and unsupported findings."
     ].join("\n")},
     {role:"user",content:JSON.stringify({question,profile,sources:records})}
@@ -212,7 +242,7 @@ export async function completePublic({env,send,intent,question,profile,sources,r
 }
 
 export function buildLegivoHandler({env=providerSettings(process.env),authenticate=authenticated,send=fetch,
-  complete=completePublic,readBill=createBillReader()}={}) {
+  complete=completePublic,readBill=createBillReader(),readMeeting=recordingReader.read}={}) {
   const usage=new Map();
   return async function legivo(req,res) {
     res.setHeader("Cache-Control","no-store");
@@ -225,14 +255,16 @@ export function buildLegivoHandler({env=providerSettings(process.env),authentica
       if(env.PULSE_OFFLINE==="true")fail(503);
       const ctx=await authenticate(token,env,selected.team_id);
       if(!ctx.principal||!scopeMatches(ctx.selected,selected))fail(403);
-      const review=isBillReview(intent,filters)&&Array.isArray(ctx.sessions);
+      const meeting=isRecording(intent,filters);
+      if(intent==="meeting"&&!meeting)fail(400);
+      const review=(meeting||isBillReview(intent,filters))&&Array.isArray(ctx.sessions);
       if(!review&&(!allowPublicAI||env.PULSE_AI_ENABLED!=="true"))fail(503);
       const now=Date.now();
       for(const [id,item] of usage)if(item.until<=now)usage.delete(id);
       const user=usage.get(ctx.principal)||{until:now+60000,count:0};
       if(++user.count>6)fail(429);
       usage.set(ctx.principal,user);
-      const {data,error}=await ctx.client.rpc("pulse_research",queryArgs(filters));
+      const {data,error}=meeting?{data:{selected:ctx.selected,sources:[]}}:await ctx.client.rpc("pulse_research",queryArgs(filters));
       if(error||!scopeMatches(data?.selected,ctx.selected)||!Array.isArray(data.sources))fail(403);
       if(data.sources.some(s=>s.visibility!=="archive"||!["bill","version","meeting"].includes(s.kind)||
         s.state!=="GA"||Number(s.session)!==Number(selected.session_id)||
@@ -243,11 +275,11 @@ export function buildLegivoHandler({env=providerSettings(process.env),authentica
       if(review){
         let doc;
         try{
-          doc=await readBill({ctx,filters,question,sources:data.sources.map(normalizeEvidence)});
+          doc=await (meeting?readMeeting:readBill)({ctx,filters,question,sources:data.sources.map(normalizeEvidence)});
         }catch{
           // Never pay to "summarize" a title or silently use a different draft.
           res.writeHead(422);
-          return res.end(JSON.stringify({error:"Bill text unavailable.",reason:"bill_text"}));
+          return res.end(JSON.stringify(meeting?{error:"Transcript unavailable.",reason:"recording"}:{error:"Bill text unavailable.",reason:"bill_text"}));
         }
         const {source,codes,pageCount,backing,document,publisher,archived}=doc;
         const passages=source.passages.filter(p=>!forbidden.test(p.text));
@@ -262,21 +294,27 @@ export function buildLegivoHandler({env=providerSettings(process.env),authentica
             issue=error.status===422?"rejected":error.status===429?"limited":"unavailable";
           }
         }
-        const verified=checkedReview(answer?.response,source,passages);
+        const focused=asksQuestion(question,intent);
+        const labels=taskLabels(intent,focused);
+        const verified=checkedReview(answer?.response,source,passages,labels);
         const entries=[];
-        const fallback=allowPublicAI?policyEntries(passages):[];
-        for(const label of ["Proposal","For","Against"]){
+        const fallback=meeting?transcriptExtracts(passages):intent==="brief"?briefEntries(passages):
+          [...purposeEntries(passages),...(allowPublicAI?policyEntries(passages):[])];
+        for(const label of labels){
           const valid=verified.filter(e=>e.label===label);
           if(valid.length)entries.push(...valid);
-          else{
-            if(answer)issue="partial";
-            entries.push(...(label==="Proposal"?purposeEntries(passages):fallback.filter(e=>e.label===label)));
+          else if(label!=="Answer"){
+            // An AI review can legitimately find no decision or next step.
+            if(meeting&&verified.length&&label!=="Discussion")continue;
+            const replacements=fallback.filter(e=>e.label===label);
+            if(answer&&replacements.length)issue="partial";
+            entries.push(...replacements);
           }
         }
         const output={...source,excerpt:entries[0]?.quote||passages[0].text};
         delete output.passages;
-        return res.end(JSON.stringify({entries,sources:[output],backing,
-          review:{codes,pageCount,document,publisher,issue,archived,requestedAI:allowPublicAI},
+        return res.end(JSON.stringify({entries,sources:[output],backing,recording:doc.recording,
+          review:{kind:intent,focused,codes:intent==="research"?codes:[],pageCount,document,publisher,issue,archived,requestedAI:allowPublicAI},
           model:answer?.model,tokens:answer?.tokens,estimate_usd:answer?.estimate_usd,
           prompt_version:PROMPT_VERSION,selected:ctx.selected}));
       }

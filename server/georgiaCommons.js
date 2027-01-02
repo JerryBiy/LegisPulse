@@ -9,6 +9,7 @@ import {
 const origin = "https://api.georgiacommons.org/api/"
 const slugPattern = /^20\d\d-(?:20\d\d|special)$/
 const documentPattern = /^bill:20\d\d-(?:20\d\d|special)\/(?:hb|hr|sb|sr)[1-9]\d{0,5}[a-z]{0,5}(?:@[1-9]\d{0,9})?$/
+export const recordingPattern = /^meeting:20\d\d-\d\d-\d\d\/[a-z0-9][a-z0-9-]{1,176}$/
 const maxResponse = 8 * 1024 * 1024
 const maxCache = 40 * 1024 * 1024
 const pageSize = 200
@@ -48,6 +49,20 @@ function resolvePath(path) {
   const params = new URLSearchParams(query)
   const keys = [...params.keys()]
   check(new Set(keys).size === keys.length)
+  if(route.startsWith("documents/meeting:")){
+    const parts=route.endsWith("/parts/transcript")
+    const id=route.slice(10,parts?-"/parts/transcript".length:undefined)
+    check(recordingPattern.test(id))
+    check(parts?keys.length===2 && params.get("limit")==="500" && /^(?:0|[1-9]\d{0,3})$/.test(params.get("start")):!query)
+    return origin+route+(parts?"?"+params:"")
+  }
+  if(route==="search"&&params.get("collection")==="legislative_meetings"){
+    check(keys.every(k=>["collection","doc_type","items","facets","session","limit","cursor","passages"].includes(k))&&
+      params.get("doc_type")==="meeting_transcript"&&params.get("items")==="false"&&params.get("facets")==="false"&&
+      params.get("passages")==="0"&&params.get("limit")==="200"&&slugPattern.test(params.get("session"))&&
+      (!params.has("cursor")||/^[A-Za-z\d_.=-]{1,1200}$/.test(params.get("cursor"))))
+    return origin+route+"?"+params
+  }
   if (route.startsWith("documents/")) {
     check(!query && documentPattern.test(route.slice(10)))
     return origin + route

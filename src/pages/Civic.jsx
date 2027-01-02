@@ -123,7 +123,7 @@ export default function Civic(){
               {rows.length>0?<Evidence row={compared[0]||rows.find(r=>r.kind==='ordinance')||rows[0]}/>:<p>No city records available.</p>}
               <p className="text-xs text-slate-600">Select a city record with Compare to change this reference. The connection is a hypothesis. Legivo receives the Georgia bill only.</p>
               <div className="flex flex-wrap gap-3">
-                <Link className={actionClass} to={'/Legivo?intent='+(mode==='analyst'?'fiscal':'brief')+'&sessionId='+selected.session_id+'&bill='+chosen.bill_number}>Brief with Legivo</Link>
+                <Link className={actionClass} to={'/Legivo?intent=brief&sessionId='+selected.session_id+'&bill='+chosen.bill_number}>Brief with Legivo</Link>
                 <Link className={linkClass} to={'/Dashboard?bill='+chosen.bill_number+'&session='+selected.session_id}>Inspect bill</Link>
               </div>
             </>}

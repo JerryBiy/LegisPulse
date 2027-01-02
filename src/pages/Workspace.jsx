@@ -64,9 +64,9 @@ function Evidence({ draft, selected }) {
   const e = draft.evidence
   const href = safeSource(e.url)
   const meeting = new URLSearchParams({ meetingId:e.meeting, state:selected.state, sessionId:String(selected.session_id) })
-  const query = new URLSearchParams({ from:"Automations", intent:"brief", sessionId:String(selected.session_id), state:selected.state })
+  const query = new URLSearchParams({ from:"Automations", intent:e.bill?"brief":"meeting", sessionId:String(selected.session_id), state:selected.state })
   if (e.bill) query.set("bill", e.bill)
-  if (e.meeting) query.set("meeting", e.meeting)
+  if (!e.bill&&e.meeting) query.set("meeting", e.meeting)
   return <div className="space-y-1 rounded-lg bg-slate-50 p-3 text-sm">
     <h3 className="font-medium text-slate-900">Why this appeared</h3>
     <p>{draft.reason}</p>

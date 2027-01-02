@@ -5,7 +5,7 @@ import { supabase } from "@/lib/supabase";
 import { dateText, fieldClass, linkClass } from "@/lib/legivo";
 import { isStale, safeSource, scopes, sourceLabels } from "@/lib/legivoEvidence";
 
-export function Filters({filters,change}) {
+export function Filters({filters,change,billOnly=false}) {
   return <div className="grid grid-cols-2 gap-3 text-xs font-medium text-slate-700">
     <label className="col-span-2">Search in
       <select className={fieldClass} value={filters.scope} onChange={e=>change("scope",e.target.value)}>
@@ -18,9 +18,9 @@ export function Filters({filters,change}) {
     <label>Exact version
       <input maxLength={120} className={fieldClass} placeholder="LC or document ID" value={filters.version} onChange={e=>change("version",e.target.value)}/>
     </label>
-    <label className="col-span-2">Meeting ID
+    {!billOnly&&<label className="col-span-2">Meeting ID
       <input maxLength={200} className={fieldClass} placeholder="Optional archive ID" value={filters.meeting} onChange={e=>change("meeting",e.target.value)}/>
-    </label>
+    </label>}
   </div>;
 }
 

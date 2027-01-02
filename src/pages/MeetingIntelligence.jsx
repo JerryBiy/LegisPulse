@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect, useRef, useCallback } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/apiClient";
+import { Link } from "react-router-dom";
 import {
   fetchCachedMeetings,
   syncMeetingsRange,
@@ -1091,6 +1092,12 @@ function MeetingDetail({
                 <FileText className="w-4 h-4" /> Parse agenda
               </Button>
             )}
+            {transcript?.id && (segments.length > 0 || transcript.transcript_text?.trim()) && (
+              <Button variant="outline" size="sm" asChild>
+                <Link to={"/Legivo?" + new URLSearchParams({intent:"meeting",meeting:"capture:"+transcript.id,
+                  state:transcript.state,sessionId:String(transcript.session_id)})}>Open meeting notes</Link>
+              </Button>
+            )}
             {meeting.videoUrl && (
               <Button variant="outline" size="sm" asChild className="gap-1">
                 <a href={meeting.videoUrl} target="_blank" rel="noopener noreferrer">
@@ -1165,9 +1172,8 @@ function MeetingDetail({
           <CardContent className="space-y-3">
             {!isTabAudioCaptureSupported() ? (
               <p className="text-sm text-slate-500">
-                Attended capture needs a recent desktop Chrome/Edge. For
-                unattended live transcription, deploy the{" "}
-                <code className="text-xs">transcribe-meeting</code> Edge Function.
+                Live capture needs desktop Chrome or Edge. You can also
+                {" "}<Link className="text-teal-800 underline" to="/Legivo?intent=meeting">search free public transcripts</Link>.
               </p>
             ) : !capturing ? (
               <div className="flex items-center gap-2 flex-wrap">
@@ -1188,7 +1194,7 @@ function MeetingDetail({
                        : "Start capturing tab audio"}
                  </Button>
                 <p className="text-xs text-slate-500">
-                  Pick the meeting's video tab and enable “Share tab audio”.
+                  Pick the meeting's video tab and enable “Share tab audio”. OpenAI transcription charges may apply.
                 </p>
               </div>
             ) : (
@@ -1294,9 +1300,8 @@ function MeetingDetail({
           <CardContent>
             {segments.length === 0 ? (
               <p className="text-slate-400 italic text-sm">
-                No transcript yet. Start capturing the meeting's tab audio, or
-                once the live Edge Function is deployed it will fill in
-                automatically.
+                No transcript yet. Start capturing tab audio or check
+                {" "}<Link className="text-teal-800 underline" to="/Legivo?intent=meeting">free public transcripts</Link>.
               </p>
             ) : (
               <div className="space-y-2 max-h-[480px] overflow-y-auto pr-1">

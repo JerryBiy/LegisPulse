@@ -1,10 +1,11 @@
 import diff from "fast-diff";
+import {tasks,noFinding,turnLink,turnTime} from "./legivoTasks.js";
 
 // Shared, deterministic evidence contract. Safe to import in Node and the browser.
-export const PROMPT_VERSION = "ga-evidence-3";
+export const PROMPT_VERSION = "ga-evidence-4";
 export const intents = Object.freeze({
-  research: "Research and summary", brief: "Committee briefing", draft: "Policy memo",
-  meeting: "Meeting notes", fiscal: "Fiscal impact", compare: "Version review",
+  research: tasks.research.name, brief: tasks.brief.name, draft: "Policy memo",
+  meeting: tasks.meeting.name, fiscal: "Fiscal impact", compare: "Version review",
   verify: "Verify a claim", monitor: "Status watch", workflow: "Follow-up tasks"
 });
 export const scopes = {official:"Public sources", workspace:"My authorized work", combined:"Public and workspace"};
@@ -13,10 +14,10 @@ export const sourceLabels = {
   agenda:"Working agenda", note:"Office note", segment:"Transcript excerpt", doc:"Workspace document"
 };
 const guides = {
-  research: "Summarize the proposal, the case for and against it and the cited Code sections. Separate arguments from facts.",
-  brief: "Build a committee briefing with agenda items, changes to review and questions for the witness.",
+  research: tasks.research.hint,
+  brief: tasks.brief.hint,
   draft: "Outline a policy memo with a question, source-backed findings, options and uncertainties.",
-  meeting: "Identify possible questions, possible amendments and follow-ups. Speaker labels may be wrong.",
+  meeting: tasks.meeting.hint,
   fiscal: "Use fiscal source documents only for cost figures. Clearly state any missing estimates.",
   compare: "Compare the selected versions and distinguish a changed clause from a changed label. Never infer chronology.",
   verify: "Check the claim against verbatim source passages. Do not speculate about omitted text.",
@@ -80,28 +81,39 @@ export function rankSources(sources,preferences=[]) {
 }
 
 export const billLabel=bill=>String(bill||"").replace(/^([HS][BR])(\d)/,"$1 $2");
-export const reviewGroups=[["Proposal","What the bill does"],["For","Case for"],["Against","Case against"]];
-export function reviewDraft({sources,entries,review}){
+export const reviewGroups=tasks.research.groups;
+export function reviewDraft({sources,entries,review,recording}){
   const source=sources[0];
-  const lines=[billLabel(source.bill)+" · "+source.version];
-  for(const [label,heading] of reviewGroups){
+  const kind=review.kind||"research";
+  const task=tasks[kind];
+  const meeting=kind==="meeting";
+  const lines=[task.name+" · "+(meeting?source.title:billLabel(source.bill)+" · "+source.version)];
+  const groups=review.focused?[["Answer","Your question"],...task.groups]:task.groups;
+  if(meeting)lines.push("Machine transcript excerpts. Check names, votes and dates against the recording.");
+  for(const [label,heading] of groups){
     const items=entries.filter(e=>e.label===label);
-    if(!items.length)continue;
+    if(!items.length&&!meeting&&label!=="Answer")continue;
     if(label==="For")lines.push("Possible arguments · These interpretations describe potential effects.");
-    lines.push(heading+"\n"+items.map(e=>"• "+e.analysis+(e.page?" [p. "+e.page+"]":" [1]")).join("\n"));
+    if(label==="Issue")lines.push("Suggested topics and questions for the hearing.");
+    const rows=items.map(e=>{
+      const at=meeting?turnTime(e.seconds):e.page?"p. "+e.page:"";
+      const url=meeting&&turnLink(recording?.video,e.seconds);
+      return "• "+e.analysis+(at?" ["+at+"]":"")+(url?" "+url:"");
+    });
+    lines.push(heading+"\n"+(rows.join("\n")||noFinding(label)));
   }
-  const refs=review.codes.map(({code,page})=>"§ "+code+(page?" (p. "+page+")":""));
-  lines.push("Georgia Code sections cited in the document\n"+(refs.join(", ")||"No numbered sections found."));
+  if(kind==="research"){
+    const refs=review.codes.map(({code,page})=>"§ "+code+(page?" (p. "+page+")":""));
+    lines.push("Georgia Code sections cited in the document\n"+(refs.join(", ")||"No numbered sections found."));
+  }
   lines.push("Source\n"+[review.publisher,review.document,source.issued,source.anchor,safeSource(source.url)].filter(Boolean).join(" · "));
-  const issue=review.issue;
-  const mixed=entries.some(e=>!e.extract)&&entries.some(e=>e.extract);
   const extracted=entries.every(e=>e.extract);
-  const message=mixed?"Some findings come from a rule-based reading of the bill.":issue==="limited"?
-    "AI request limit reached. Showing a rule-based reading of the bill.":issue?
-    extracted?"AI analysis was unavailable. Showing a rule-based reading of the bill.":"Some statements could not be verified and were left out.":"";
+  const method=meeting?"transcript excerpts":"a rule-based reading of the bill";
+  const message=review.issue&&extracted?(review.issue==="limited"?"AI request limit reached.":"AI analysis was unavailable.")+" Showing "+method+".":
+    entries.some(e=>e.extract)&&!extracted?"Some findings come directly from "+method+".":"";
   const note=[review.archived&&"Using an archived copy because the live document was unavailable.",message].filter(Boolean).join(" ");
   if(note)lines.push(note);
-  return {text:lines.join("\n\n"),gaps:[],review,entries,note};
+  return {text:lines.join("\n\n"),gaps:[],review,entries,note,recording};
 }
 
 function passageReview(versions,sources,gaps) {

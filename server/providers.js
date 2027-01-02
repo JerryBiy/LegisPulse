@@ -4,6 +4,7 @@ import {Buffer} from "node:buffer";
 import { georgiaArchive, commons } from "./archive.js";
 import { createGeorgiaDetails } from "./georgiaDetail.js";
 import { legisGaFetch } from "./lcRecheck.js";
+import { recordingReader } from "./legivoMeetings.js";
 
 const usage = new Map();
 const fail = (status) => {throw Object.assign(new Error("Provider unavailable"),{status});};
@@ -69,8 +70,8 @@ export function chatSettings(env, limit, temperature) {
   return {model,temperature,max_tokens:limit};
 }
 
-async function georgiaResponse(ctx,{operation,params={}},archive,details) {
-  if (!["getSessionList","getMasterList","getBill","getBillText"].includes(operation) ||
+async function georgiaResponse(ctx,{operation,params={}},archive,details,recordings) {
+  if (!["getSessionList","getMasterList","getBill","getBillText","listRecordings"].includes(operation) ||
     !params || typeof params!=="object" || Array.isArray(params) || (params.state && params.state!=="GA")) fail(400);
   const sessions=ctx.sessions.filter(s=>s.state==="GA");
   if (operation==="getSessionList") return {status:"OK",sessions};
@@ -79,6 +80,10 @@ async function georgiaResponse(ctx,{operation,params={}},archive,details) {
   if (!numeric(sid)) fail(400);
   const session=sessions.find(s=>Number(s.session_id)===Number(sid));
   if (!session) fail(403);
+  if(operation==="listRecordings"){
+    if(Number(ctx.selected?.session_id)!==Number(sid)||ctx.selected?.state!=="GA")fail(403);
+    return {status:"OK",session_id:session.session_id,recordings:await recordings.list(session)};
+  }
   const text=operation==="getBillText";
   const id=text ? params.billId : params.id;
   if (params.billNumber!=null && typeof params.billNumber!=="string") fail(400);
@@ -102,7 +107,7 @@ async function georgiaResponse(ctx,{operation,params={}},archive,details) {
 
 export function buildProviderHandler({
   env=providerSettings(process.env), authenticate=verified, send=fetch, archive=georgiaArchive,
-  details=createGeorgiaDetails({official:legisGaFetch,commons,send})
+  details=createGeorgiaDetails({official:legisGaFetch,commons,send}), recordings=recordingReader
 }={}) {
  return async function provider(req,res,kind){
   res.setHeader("Cache-Control","no-store");
@@ -119,7 +124,7 @@ export function buildProviderHandler({
     const options={method:"POST",headers:{"Content-Type":"application/json"},signal:AbortSignal.timeout(60000),redirect:"error"};
     let url;
     if(kind==="georgia"){
-      const body=await georgiaResponse(ctx,json(raw),archive,details);
+      const body=await georgiaResponse(ctx,json(raw),archive,details,recordings);
       return res.end(JSON.stringify(body));
     }else if(kind==="analysis"||kind==="speech"){
       if(!env.OPENAI_API_KEY || env.PULSE_AI_ENABLED!=="true")fail(503);

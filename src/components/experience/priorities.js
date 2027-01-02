@@ -2,8 +2,8 @@
 export const agendaDays = 14;
 export const professionalViews = {
   staff: { title: "Staff briefing", spotlight: "Office watchlist", description: "Prepare hearings, follow assignments and brief your member.", action: "Prepare a briefing", intent: "brief" },
-  representative: { title: "House briefing", spotlight: "House priorities", description: "Review House actions, tracked measures and the next hearings.", action: "Prepare vote notes", intent: "brief", question: "Prepare House vote notes with recorded actions, open questions and any source gaps." },
-  senator: { title: "Senate briefing", spotlight: "Senate priorities", description: "Review Senate actions, tracked measures and the next hearings.", action: "Prepare vote notes", intent: "brief", question: "Prepare Senate vote notes with recorded actions, open questions and any source gaps." },
+  representative: { title: "House briefing", spotlight: "House priorities", description: "Review House actions, tracked measures and the next hearings.", action: "Prepare a briefing", intent: "brief" },
+  senator: { title: "Senate briefing", spotlight: "Senate priorities", description: "Review Senate actions, tracked measures and the next hearings.", action: "Prepare a briefing", intent: "brief" },
   analyst: { title: "Research desk", spotlight: "Research priorities", description: "Compare versions and check the sources behind recent actions.", action: "Start research", intent: "research" }
 };
 

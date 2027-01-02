@@ -63,7 +63,6 @@ export default function Home() {
   const assistant = new URLSearchParams({
     from:"Home",intent:view.intent,state:selected.state,sessionId:String(selected.session_id),
   });
-  if (view.question) assistant.set("q",view.question);
   return <div className="lp-home">
     <header className="mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
       <div>

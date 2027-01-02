@@ -81,6 +81,45 @@ test("a listing alone triggers a scoped, live bill read and three independently 
   assert.doesNotMatch(saved,/9234|20-2-268|Invented source|For review/);
 });
 
+test("briefing uses witness questions, answers the user's focus, and rejects summary labels and invented costs",async()=>{
+  let payload;
+  const {run}=setup({send:async(_,input)=>{
+    payload=input;
+    const {sources}=JSON.parse(input.messages[1].content);
+    const passage=sources[0].passages.find(p=>p.text.includes("alert system")).id;
+    const entries=[
+      {passage,label:"Against",analysis:"Wrong mode."},
+      {passage,label:"Answer",analysis:"Public schools would need a mobile alert system."},
+      {passage,label:"Provision",analysis:"The requirement covers mobile panic alerts."},
+      {passage,label:"Issue",analysis:"The cost is $3000."},
+      {passage,label:"Issue",analysis:"Installation and maintenance responsibilities."},
+      {passage,label:"Question",analysis:"What training would schools need for the alert system?"},
+      {passage,label:"Question",analysis:"Someone has already answered this."}
+    ];
+    return json({choices:[{message:{content:JSON.stringify({entries})}}]});
+  }});
+  const {status,result}=await run({...body,intent:"brief",question:"Who has to install alerts under HB 268?"});
+  assert.equal(status,200);
+  assert.match(payload.messages[0].content,/committee brief/i);
+  const labels=["Answer","Provision","Issue","Question"];
+  assert.deepEqual(payload.response_format.json_schema.schema.properties.entries.items.properties.label.enum,labels);
+  assert.deepEqual(result.entries.map(e=>e.label),labels);
+  const text=reviewDraft(result).text;
+  assert.match(text,/Your question[\s\S]*Key provisions[\s\S]*Issues to examine[\s\S]*Questions for witnesses/);
+  assert.doesNotMatch(text,/Wrong mode|already answered|3000|Case for|Georgia Code sections|Possible arguments/);
+});
+
+test("briefs stay distinct when AI is off and do not pretend to answer unsupported questions",async()=>{
+  const {run,calls}=setup({config:{PULSE_AI_ENABLED:"false"}});
+  const {result}=await run({...body,intent:"brief",question:"What is the cost of HB 268?"});
+  assert.equal(result.review.kind,"brief");
+  const text=reviewDraft(result).text;
+  assert.match(text,/don’t establish an answer/);
+  assert.match(text,/How will schools test alerts/);
+  assert.doesNotMatch(text,/Case against|Case for/);
+  assert.deepEqual(calls,[238529]);
+});
+
 test("sources only does not send a prompt, includes Code references and shares only public snapshots",async()=>{
   const {run,calls}=setup();
   const payload={...body,question:"",allowPublicAI:false};

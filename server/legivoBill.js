@@ -124,6 +124,32 @@ export function purposeEntries(passages){
   return p?[{index:1,page:p.page,label:"Proposal",quote:p.text,analysis:p.text,extract:true}]:[];
 }
 
+// Committee preparation stays separate from arguments for and against.
+// Each question needs an identifiable mechanism in this specific text.
+export function briefEntries(passages){
+  const entries=purposeEntries(passages).slice(0,2).map(e=>({...e,label:"Provision"}));
+  const topics=[
+    [/\b(?:emergency|panic) alert system\b/i,"Installation and ongoing testing of the alert system",
+      "How will schools test alerts with emergency responders and pay for maintenance?"],
+    [/\b(?:disclosure|transfer|sharing|release) of (?:student|personal|medical|education) (?:records|information|data)\b/i,
+      "Access to sensitive records","Who would be allowed to receive the records, and how would access be audited?"],
+    [/\bgrants?\b/i,"Selection of grant recipients","How would applicants be evaluated and the grant funds tracked?"],
+    [/\b(?:submit|file|publish|prepare) (?:an? |the )?(?:annual |quarterly |monthly )?report\b/i,
+      "Reporting workload","What data would the report require and who would verify it?"],
+    [/\b(?:fee|fine|penalty)\b/i,"Administration of fees or penalties","Who would assess the charge and how could an error be corrected?"],
+    [/\b(?:shall|must|required to|to require)\b/i,"Responsibility for compliance","Which agency or office would verify compliance with this requirement?"]
+  ];
+  for(const [pattern,issue,question] of topics){
+    if(entries.some(e=>e.label==="Issue")&&pattern===topics.at(-1)[0])break;
+    const p=passages.find(p=>pattern.test(p.text));
+    if(!p)continue;
+    const citation={index:1,page:p.page,quote:p.text,extract:true};
+    entries.push({...citation,label:"Issue",analysis:issue},{...citation,label:"Question",analysis:question});
+    if(entries.filter(e=>e.label==="Question").length===2)break;
+  }
+  return entries;
+}
+
 // Limited, conditional readings for common legislative mechanisms. Only show
 // an inference when its premise is printed in a selected passage.
 export function policyEntries(passages){
