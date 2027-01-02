@@ -10,7 +10,8 @@ const nonce=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/
 const megabyte=1024*1024
 export function roomForSpeech(){
   const constrained=process.constrainedMemory?.()||512*megabyte
-  return constrained-process.memoryUsage().rss>224*megabyte
+  // Leave headroom for decoding and the longer, sentence-sized audio slices.
+  return constrained-process.memoryUsage().rss>256*megabyte
 }
 
 export function runWindow(job,python='python3'){

@@ -150,3 +150,18 @@ test("Only a matching test ticket can simulate a live to recording transition in
   assert.deepEqual(rows[0].notes,control.live_copy.notes);
   assert.equal(rows[0].turns.length,turns.length);
 });
+
+test("Automatic notes favor policy effects and examples over introductions, copies and floor procedure",()=>{
+  const turns=[
+    "I am pleased to present the bill to the full committee this morning.",
+    "Does every member of the committee have a copy of the bill?",
+    "THIS WOULD REQUIRE A PERMIT FOR LARGER BUILDINGS",
+    "Applicants would have to file electronically by March.",
+    "For example, a duplex would be exempt from that threshold.",
+    "Are there any further questions from the committee on this bill?",
+    "I hear a motion. Do we have a second?"
+  ].map((text,i)=>({text,seconds:i*10}));
+  const notes=digest({...pair,turns}).notes;
+  assert.deepEqual(notes.entries.map(e=>e.seconds),[20,30,40]);
+  assert.ok(notes.entries.every(e=>e.label==="Discussion"&&turns[e.turn].text===e.quote));
+});

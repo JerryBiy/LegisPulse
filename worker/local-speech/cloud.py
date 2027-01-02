@@ -16,7 +16,8 @@ sys.path.insert(0, str(PACKAGES))
 os.environ.update(OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1")
 RATE = 16000
 MAX_SAMPLES = RATE * 130
-SLICE = RATE * 44 // 10
+# Keep more of each sentence in context while fitting the free instance.
+SLICE = RATE * 74 // 10
 
 
 def peak_memory():
@@ -82,7 +83,9 @@ def recognize(samples, offset):
         engine.decode_stream(stream)
         result = stream.result
         text = result.text.strip()
-        if not text:
+        # Isolated articles and single letters can be emitted by room noise.
+        # Preserve short votes and responses (aye, no, yes, second, etc.).
+        if not text or re.fullmatch(r"(?:[a-z]|the|and|uh|um)", text, re.IGNORECASE):
             continue
         first = result.timestamps[0] if result.timestamps else 0
         if not 0 <= first < len(chunk) / RATE:

@@ -5,7 +5,7 @@ import shutil
 import subprocess
 import sys
 from unittest import TestCase, main, skipUnless
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import cloud
 from test_worker import stream
@@ -55,6 +55,21 @@ class CloudSpeech(TestCase):
             self.assertTrue(next_part["end_of_broadcast"])
             self.assertFalse(next_part["complete"])
             self.assertEqual(next_part["position"]["next"], 40)
+
+    def test_isolated_noise_is_not_evidence_but_short_responses_survive(self):
+        engine = MagicMock()
+        snippets = ["D", "THE", "and", "Yes", "No", "Aye", "second"]
+        streams = []
+        for text in snippets:
+            stream = MagicMock()
+            stream.result.text, stream.result.timestamps = text, [0.0]
+            streams.append(stream)
+        engine.create_stream.side_effect = streams
+        slices = [(i * cloud.RATE, [100]) for i in range(len(streams))]
+        with patch.object(cloud, "recognizer", return_value=engine), \
+                patch.object(cloud, "slices", return_value=slices), patch.object(cloud, "SLICE", 2):
+            words = cloud.recognize([], 0)
+        self.assertEqual([s["text"] for s in words], snippets[3:])
 
     def test_bounded_slices_cover_every_sample(self):
         samples = cloud.array("h", [1]) * (cloud.RATE * 85)

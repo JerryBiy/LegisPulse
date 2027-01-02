@@ -38,6 +38,12 @@ export function meetingKind(text){
   if(!text.includes("?")&&!uncertain.test(text)&&follow.test(text))return "Follow-up";
   return "Discussion";
 }
+// A presentation, the call for questions and a vote can all mention a bill
+// without explaining it. Prefer excerpts on how the proposal would work.
+// These hints rank existing quotations only. They cannot establish an outcome.
+const effect=/\b(?:(?:would|will|could|shall|must|may|still|no longer) (?:be (?:able|required) to|have to|allow|require|prohibit|change|extend|remove|pay|fund|apply|increase|decrease|reduce|create|provide|include|cover|qualify)|allow(?:s|ing)|require(?:s|d|ment|ments)|prohibit(?:s|ed)|eligible|effective date|take[s]? effect|instead of|under (?:current|existing) law|purpose of (?:the|this) (?:bill|proposal))\b/i;
+const procedure=/\b(?:present (?:the|this|your) (?:bill|resolution)|copy of (?:the|this) (?:bill|resolution)|will of the committee|(?:any|no) (?:more |further )?questions|call (?:this|the) meeting to order|have a quorum|recognize the (?:chair|author|gentleman))\b/i;
+const illustration=/\b(?:for (?:example|instance)|in practice|such as|(?:amount|cost) of|fiscal (?:impact|note))\b/i;
 export function meetingPassages(turns,question=""){
   const terms=[...new Set((question.toLowerCase().match(/[a-z-]{3,}|\d+/g)||[])
     .filter(w=>!["who","was","how","what","would","which","the","did","discuss","this","and","meeting","notes","for"].includes(w)))].slice(0,12);
@@ -52,7 +58,8 @@ export function meetingPassages(turns,question=""){
         if(text.length<12)continue;
         const label=meetingKind(text);
         const match=terms.filter(t=>text.toLowerCase().includes(t)).length;
-        const score=match*30+Number(/\b(?:bill|amendment|resolution|funding|proposal|budget|require|policy|recommend|concern|vote|substitute|program|change|committee|spend)\b/i.test(text))*7+
+        const score=match*30+Number(effect.test(text))*15+Number(illustration.test(text))*8-Number(procedure.test(text))*12+
+          Number(/\b(?:bill|amendment|resolution|funding|proposal|budget|require|policy|recommend|concern|vote|substitute|program|change|committee|spend)\b/i.test(text))*7+
           Math.min(3,text.length/65)-Number(/^(?:thank|okay|welcome|good morning|our next speaker|can you hear)/i.test(text))*10;
         pool.push({text,seconds:turn.seconds,turn:i,label,score});
       }
